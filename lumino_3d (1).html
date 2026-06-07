@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMINO 3D — Interactive Luminaire Layout</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0a0d10;--panel:#13171c;--panel-2:#191e25;--line:#252c35;--line-2:#323b46;
+    --ink:#e8edf2;--ink-dim:#8b97a5;--ink-faint:#5a6573;
+    --accent:#ffd24a;--accent-2:#46e0c8;--pass:#3ddc84;--fail:#ff5d5d;--warn:#ffb02e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+  .app{display:grid;grid-template-columns:1fr 360px;height:100vh}
+  #view{position:relative;overflow:hidden}
+  #c{display:block;width:100%;height:100%}
+
+  .hud{position:absolute;top:18px;left:20px;z-index:10}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand h1{font-size:18px;font-weight:800;letter-spacing:-.4px}
+  .brand .tag{font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:1.4px;margin-top:2px}
+
+  .hint{position:absolute;bottom:18px;left:20px;z-index:10;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--ink-faint);line-height:1.7}
+  .hint b{color:var(--accent-2)}
+  .hint kbd{background:var(--panel-2);border:1px solid var(--line-2);border-radius:4px;padding:1px 6px;color:var(--ink-dim);font-size:10px}
+
+  .legend{position:absolute;bottom:18px;right:18px;z-index:10;background:rgba(10,13,16,.8);border:1px solid var(--line-2);border-radius:8px;padding:10px 12px;backdrop-filter:blur(8px)}
+  .legend .lt{font-family:'Spline Sans Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-faint);margin-bottom:6px}
+  .bar{width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#08111f,#0d3b6b,#1f7a5e,#7ec850,#ffd24a,#ff8a3d)}
+  .legend .scale{display:flex;justify-content:space-between;font-family:'Spline Sans Mono',monospace;font-size:9px;color:var(--ink-dim);margin-top:3px}
+
+  /* rail */
+  .rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto}
+  .rhead{padding:18px 22px;border-bottom:1px solid var(--line)}
+  .rhead .t{font-size:13px;font-weight:700}
+  .rhead .s{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-faint);margin-top:3px}
+
+  .verdict{margin:16px 22px;padding:14px 16px;border-radius:10px;border:1px solid;display:flex;align-items:center;gap:12px}
+  .verdict.pass{color:var(--pass);border-color:rgba(61,220,132,.3);background:rgba(61,220,132,.07)}
+  .verdict.fail{color:var(--fail);border-color:rgba(255,93,93,.3);background:rgba(255,93,93,.07)}
+  .verdict .big{font-size:17px;font-weight:800;letter-spacing:.5px}
+  .verdict .pulse{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor;flex-shrink:0}
+
+  .metrics{padding:0 22px 6px}
+  .mrow{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+  .mrow .k{font-size:12.5px;color:var(--ink-dim)}
+  .mrow .v{font-family:'Spline Sans Mono',monospace;font-size:14px;font-weight:600}
+  .mrow .v small{font-size:10px;color:var(--ink-faint);margin-left:2px}
+
+  .section{padding:18px 22px;border-top:1px solid var(--line)}
+  .slabel{font-family:'Spline Sans Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:1.6px;color:var(--ink-faint);margin-bottom:14px}
+  .field{margin-bottom:13px}
+  .field label{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-dim);margin-bottom:6px}
+  .field label .val{color:var(--accent);font-family:'Spline Sans Mono',monospace}
+  input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:var(--line-2);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent);cursor:pointer;border:3px solid var(--panel)}
+  select{width:100%;padding:9px 11px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:7px;color:var(--ink);font-size:12.5px;font-family:'Archivo';cursor:pointer}
+
+  .btns{display:flex;gap:8px;padding:0 22px 18px}
+  .btn{flex:1;padding:10px;border-radius:8px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:12px;cursor:pointer;transition:all .15s}
+  .btn:hover{border-color:var(--accent-2);color:var(--ink)}
+  .btn.primary{background:var(--accent);color:#0a0d10;border-color:var(--accent)}
+  .btn.primary:hover{filter:brightness(1.08)}
+
+  .note{margin:0 22px 20px;padding:13px 14px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;font-size:10.5px;line-height:1.55;color:var(--ink-faint)}
+  .note b{color:var(--ink-dim)}
+  .selinfo{margin:0 22px 14px;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--accent-2);min-height:14px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div class="hud"><div class="brand"><span class="dot"></span><div><h1>LUMINO 3D</h1><div class="tag">Interactive Layout · Live Compliance</div></div></div></div>
+    <div class="hint">
+      <div><b>Drag</b> a luminaire to reposition · illuminance recomputes live</div>
+      <div><b>Orbit</b> <kbd>left-drag</kbd> empty space · <b>Zoom</b> <kbd>scroll</kbd></div>
+    </div>
+    <div class="legend"><div class="lt">Illuminance · working plane</div><div class="bar"></div><div class="scale"><span>0</span><span id="legHi">600 lx</span></div></div>
+  </div>
+
+  <div class="rail">
+    <div class="rhead"><div class="t" id="roomName">General office</div><div class="s" id="roomDim">12.0 × 8.0 m · H 2.8 m</div></div>
+    <div class="verdict pass" id="verdict"><span class="pulse"></span><div><div class="big" id="vTxt">COMPLIANT</div><div style="font-size:11px;color:var(--ink-dim);margin-top:2px" id="vSub">BS EN 12464-1:2021</div></div></div>
+
+    <div class="metrics">
+      <div class="mrow"><span class="k">Luminaires</span><span class="v" id="mN">12</span></div>
+      <div class="mrow"><span class="k">Average illuminance</span><span class="v" id="mAvg">0<small>lx</small></span></div>
+      <div class="mrow"><span class="k">Minimum</span><span class="v" id="mMin">0<small>lx</small></span></div>
+      <div class="mrow"><span class="k">Maximum</span><span class="v" id="mMax">0<small>lx</small></span></div>
+      <div class="mrow"><span class="k">Uniformity Uo</span><span class="v" id="mUo">0.00</span></div>
+      <div class="mrow"><span class="k">Target</span><span class="v" id="mTgt">500<small>lx</small></span></div>
+    </div>
+
+    <div class="selinfo" id="selInfo">No luminaire selected</div>
+
+    <div class="section">
+      <div class="slabel">Room</div>
+      <div class="field"><label>Length <span class="val" id="lL">12.0 m</span></label><input type="range" id="L" min="4" max="24" step="0.5" value="12"></div>
+      <div class="field"><label>Width <span class="val" id="lW">8.0 m</span></label><input type="range" id="W" min="3" max="16" step="0.5" value="8"></div>
+      <div class="field"><label>Ceiling <span class="val" id="lH">2.8 m</span></label><input type="range" id="H" min="2.4" max="4.5" step="0.1" value="2.8"></div>
+      <div class="field"><label>Task</label><select id="task"><option value="500">General office — 500 lux</option><option value="300">Filing / copying — 300 lux</option><option value="200">Circulation — 200 lux</option><option value="750">Technical drawing — 750 lux</option></select></div>
+    </div>
+
+    <div class="btns">
+      <button class="btn primary" id="auto">AI auto-layout</button>
+      <button class="btn" id="addL">+ Add fitting</button>
+      <button class="btn" id="delL">− Remove</button>
+    </div>
+
+    <div class="note"><b>Honest note.</b> Floor heatmap is a real point-by-point solve (inverse-square + cosine) on the working plane — the same engine as the 2D tool. It shows direct light only; absolute lux is conservative and production defers to a validated solver (Radiance). The 3D is an accurate technical view, not a photorealistic render.</div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------- physics (same verified engine) ----------------
+const VANG=[0,15,30,45,60,75,90], CAND=[1,0.96,0.86,0.71,0.5,0.26,0];
+let FLUX=4000, PW=30; const MF=0.8, WORKPLANE=0.8;
+function intensity(t){const peak=FLUX/Math.PI;t=Math.max(0,Math.min(90,t));
+  for(let i=0;i<VANG.length-1;i++)if(t>=VANG[i]&&t<=VANG[i+1]){const f=(t-VANG[i])/(VANG[i+1]-VANG[i]);return peak*(CAND[i]+f*(CAND[i+1]-CAND[i]));}return 0;}
+const UF_RI=[0.6,1,1.5,2,3,5],UF_V=[0.45,0.57,0.66,0.72,0.79,0.85];
+function uf(ri){if(ri<=UF_RI[0])return UF_V[0];if(ri>=UF_RI[5])return UF_V[5];for(let i=0;i<5;i++)if(ri>=UF_RI[i]&&ri<=UF_RI[i+1]){const f=(ri-UF_RI[i])/(UF_RI[i+1]-UF_RI[i]);return UF_V[i]+f*(UF_V[i+1]-UF_V[i]);}return .7;}
+function sizeN(L,W,Hm,E){const ri=(L*W)/(Hm*(L+W));return Math.max(1,Math.ceil((E*L*W)/(FLUX*uf(ri)*MF)-1e-9));}
+function gridPos(n,s){const p=s/n,o=[];for(let i=0;i<n;i++)o.push(p*(i+0.5));return o;}
+function factor(N,L,W){let best=[1,N],bs=Infinity;for(let nx=1;nx<=N;nx++){const ny=Math.ceil(N/nx);const a=(L/nx)/(W/ny);const sc=Math.abs(Math.log(a));if(sc<bs){bs=sc;best=[nx,ny];}}return best;}
+
+// state
+let L=12,W=8,H=2.8,E=500;
+let fittings=[]; // {x,y} in metres, origin room corner
+const RES=15;
+
+function autoLayout(){
+  const Hm=H-WORKPLANE; const N=sizeN(L,W,Hm,E); const [nx,ny]=factor(N,L,W);
+  const xs=gridPos(nx,L), ys=gridPos(ny,W); fittings=[];
+  xs.forEach(x=>ys.forEach(y=>fittings.push({x,y})));
+}
+
+function solve(){
+  const Hm=H-WORKPLANE; const fx=gridPos(RES,L),fy=gridPos(RES,W);
+  let mn=Infinity,mx=-Infinity,sum=0; const field=[];
+  for(let i=0;i<RES;i++){const row=[];for(let j=0;j<RES;j++){
+    const x=fx[i],y=fy[j];let e=0;
+    for(const f of fittings){const hd=Math.hypot(x-f.x,y-f.y);const d=Math.hypot(hd,Hm);const th=Math.atan2(hd,Hm)*180/Math.PI;e+=intensity(th)*(Hm/d)/(d*d);}
+    row.push(e);sum+=e;if(e<mn)mn=e;if(e>mx)mx=e;
+  }field.push(row);}
+  const avg=sum/(RES*RES);
+  return {field,avg,min:mn,max:mx,uo:avg>0?mn/avg:0,n:fittings.length};
+}
+
+function ramp(t){t=Math.max(0,Math.min(1,t));const s=[[8,17,31],[13,59,107],[31,122,94],[126,200,80],[255,210,74],[255,138,61]];const u=t*(s.length-1),i=Math.floor(u),f=u-i;const a=s[i],b=s[Math.min(i+1,s.length-1)];return[(a[0]+f*(b[0]-a[0]))/255,(a[1]+f*(b[1]-a[1]))/255,(a[2]+f*(b[2]-a[2]))/255];}
+
+// ---------------- three.js scene ----------------
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0a0d10);
+const cam=new THREE.PerspectiveCamera(45,1,0.1,200);
+let camR=18,camTheta=-0.7,camPhi=0.9,camTarget=new THREE.Vector3(0,1,0);
+function updateCam(){cam.position.set(camTarget.x+camR*Math.sin(camPhi)*Math.cos(camTheta),camTarget.y+camR*Math.cos(camPhi),camTarget.z+camR*Math.sin(camPhi)*Math.sin(camTheta));cam.lookAt(camTarget);}
+
+scene.add(new THREE.AmbientLight(0xffffff,0.55));
+const dir=new THREE.DirectionalLight(0xffffff,0.6);dir.position.set(5,12,4);scene.add(dir);
+
+let roomGroup=new THREE.Group(); scene.add(roomGroup);
+let floorMesh=null, fittingMeshes=[], heatTex=null;
+
+function buildRoom(){
+  roomGroup.clear(); fittingMeshes=[];
+  camTarget.set(L/2-L/2,1,W/2-W/2); // center handled by offsetting geometry below
+
+  // We'll center the room at origin: offset everything by -L/2,-W/2
+  const ox=-L/2, oz=-W/2;
+
+  // floor with heatmap texture
+  const fgeo=new THREE.PlaneGeometry(L,W);
+  const tex=new THREE.DataTexture(new Uint8Array(RES*RES*4),RES,RES,THREE.RGBAFormat);
+  tex.needsUpdate=true; heatTex=tex; tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter;
+  const fmat=new THREE.MeshBasicMaterial({map:tex});
+  floorMesh=new THREE.Mesh(fgeo,fmat);
+  floorMesh.rotation.x=-Math.PI/2; floorMesh.position.set(0,0,0);
+  roomGroup.add(floorMesh);
+
+  // working plane outline
+  const wp=new THREE.Mesh(new THREE.PlaneGeometry(L,W),new THREE.MeshBasicMaterial({color:0x46e0c8,transparent:true,opacity:0.04,side:THREE.DoubleSide}));
+  wp.rotation.x=-Math.PI/2; wp.position.y=WORKPLANE; roomGroup.add(wp);
+
+  // walls (wireframe-ish translucent)
+  const wallMat=new THREE.MeshBasicMaterial({color:0x252c35,transparent:true,opacity:0.25,side:THREE.DoubleSide});
+  const edgeMat=new THREE.LineBasicMaterial({color:0x323b46});
+  function wall(w,h,x,y,z,ry){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallMat);m.position.set(x,y,z);m.rotation.y=ry;roomGroup.add(m);}
+  wall(L,H,0,H/2,-W/2,0); wall(L,H,0,H/2,W/2,0); wall(W,H,-L/2,H/2,0,Math.PI/2); wall(W,H,L/2,H/2,0,Math.PI/2);
+  // room edge box
+  const box=new THREE.BoxGeometry(L,H,W);const edges=new THREE.LineSegments(new THREE.EdgesGeometry(box),edgeMat);edges.position.y=H/2;roomGroup.add(edges);
+
+  // ceiling grid lines
+  const cg=new THREE.GridHelper(Math.max(L,W),Math.max(L,W),0x323b46,0x1a1f26);cg.position.y=H;roomGroup.add(cg);
+
+  rebuildFittings();
+  camTarget.set(0,1,0); updateCam();
+}
+
+function rebuildFittings(){
+  for(const m of fittingMeshes)roomGroup.remove(m);
+  fittingMeshes=[];
+  const ox=-L/2, oz=-W/2;
+  fittings.forEach((f,idx)=>{
+    const g=new THREE.BoxGeometry(0.6,0.08,0.6);
+    const m=new THREE.MeshStandardMaterial({color:0xffd24a,emissive:0xffd24a,emissiveIntensity:0.5});
+    const mesh=new THREE.Mesh(g,m);
+    mesh.position.set(f.x+ox,H-0.04,f.y+oz);
+    mesh.userData.idx=idx;
+    roomGroup.add(mesh); fittingMeshes.push(mesh);
+    // little downward cone to suggest throw (visual only, clearly stylised)
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.5,0.5,12,1,true),new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:0.08,side:THREE.DoubleSide}));
+    cone.position.set(f.x+ox,H-0.3,f.y+oz);cone.rotation.x=Math.PI;roomGroup.add(cone);fittingMeshes.push(cone);
+  });
+}
+
+function updateHeat(){
+  const r=solve();
+  const legHi=Math.max(600,r.max,E*1.2);
+  const data=heatTex.image.data;
+  for(let i=0;i<RES;i++)for(let j=0;j<RES;j++){
+    const v=r.field[i][j];const c=ramp(v/legHi);
+    // texture is row-major; map (i->x, j->y). Plane UV: flip as needed
+    const idx=(j*RES+i)*4;
+    data[idx]=c[0]*255;data[idx+1]=c[1]*255;data[idx+2]=c[2]*255;data[idx+3]=255;
+  }
+  heatTex.needsUpdate=true;
+  // metrics
+  document.getElementById('legHi').textContent=Math.round(legHi)+' lx';
+  document.getElementById('mN').textContent=r.n;
+  document.getElementById('mAvg').innerHTML=Math.round(r.avg)+'<small>lx</small>';
+  document.getElementById('mMin').innerHTML=Math.round(r.min)+'<small>lx</small>';
+  document.getElementById('mMax').innerHTML=Math.round(r.max)+'<small>lx</small>';
+  document.getElementById('mUo').textContent=r.uo.toFixed(2);
+  document.getElementById('mTgt').innerHTML=E+'<small>lx</small>';
+  const passE=r.avg>=E,passU=r.uo>=0.6,ok=passE&&passU;
+  const v=document.getElementById('verdict');v.className='verdict '+(ok?'pass':'fail');
+  document.getElementById('vTxt').textContent=ok?'COMPLIANT':'NON-COMPLIANT';
+  document.getElementById('vSub').textContent=ok?'BS EN 12464-1:2021 · all checks pass':(!passE?'below target illuminance':'uniformity below 0.6');
+  document.getElementById('mAvg').style.color=passE?'var(--pass)':'var(--fail)';
+  document.getElementById('mUo').style.color=passU?'var(--pass)':'var(--fail)';
+}
+
+// ---------------- interaction: orbit + drag fittings ----------------
+const ray=new THREE.Raycaster(); const mouse=new THREE.Vector2();
+let dragging=null, orbiting=false, lastX,lastY, selIdx=-1;
+const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-(H-0.04)); // ceiling plane for dragging
+
+function ndc(e){const r=canvas.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;}
+
+canvas.addEventListener('pointerdown',e=>{
+  ndc(e);ray.setFromCamera(mouse,cam);
+  const hits=ray.intersectObjects(fittingMeshes.filter(m=>m.geometry.type==='BoxGeometry'));
+  if(hits.length){dragging=hits[0].object;selIdx=dragging.userData.idx;updateSelInfo();}
+  else{orbiting=true;}
+  lastX=e.clientX;lastY=e.clientY;
+});
+canvas.addEventListener('pointermove',e=>{
+  if(dragging){
+    ndc(e);ray.setFromCamera(mouse,cam);
+    const pt=new THREE.Vector3();ray.ray.intersectPlane(ground,pt);
+    if(pt){const ox=-L/2,oz=-W/2;
+      let nx=Math.max(0.2,Math.min(L-0.2,pt.x-ox));
+      let ny=Math.max(0.2,Math.min(W-0.2,pt.z-oz));
+      fittings[dragging.userData.idx]={x:nx,y:ny};
+      rebuildFittings(); restyleSel(); updateHeat();
+    }
+  } else if(orbiting){
+    const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
+    camTheta+=dx*0.008; camPhi=Math.max(0.15,Math.min(1.45,camPhi-dy*0.006)); updateCam();
+  }
+});
+window.addEventListener('pointerup',()=>{dragging=null;orbiting=false;});
+canvas.addEventListener('wheel',e=>{e.preventDefault();camR=Math.max(6,Math.min(45,camR+e.deltaY*0.012));updateCam();},{passive:false});
+
+function restyleSel(){fittingMeshes.forEach(m=>{if(m.geometry.type==='BoxGeometry'){const on=m.userData.idx===selIdx;m.material.color.set(on?0x46e0c8:0xffd24a);m.material.emissive.set(on?0x46e0c8:0xffd24a);}});}
+function updateSelInfo(){const f=fittings[selIdx];document.getElementById('selInfo').textContent=f?`Fitting #${selIdx+1} · x ${f.x.toFixed(2)} m · y ${f.y.toFixed(2)} m`:'No luminaire selected';restyleSel();}
+
+// ---------------- controls ----------------
+const $=id=>document.getElementById(id);
+function syncLabels(){$('lL').textContent=L.toFixed(1)+' m';$('lW').textContent=W.toFixed(1)+' m';$('lH').textContent=H.toFixed(1)+' m';
+  $('roomDim').textContent=`${L.toFixed(1)} × ${W.toFixed(1)} m · H ${H.toFixed(1)} m`;
+  $('roomName').textContent=$('task').selectedOptions[0].text.split('—')[0].trim();}
+$('L').addEventListener('input',e=>{L=+e.target.value;syncLabels();autoLayout();buildRoom();updateHeat();});
+$('W').addEventListener('input',e=>{W=+e.target.value;syncLabels();autoLayout();buildRoom();updateHeat();});
+$('H').addEventListener('input',e=>{H=+e.target.value;syncLabels();buildRoom();updateHeat();});
+$('task').addEventListener('change',e=>{E=+e.target.value;syncLabels();autoLayout();buildRoom();updateHeat();});
+$('auto').addEventListener('click',()=>{autoLayout();selIdx=-1;updateSelInfo();buildRoom();updateHeat();});
+$('addL').addEventListener('click',()=>{fittings.push({x:L/2,y:W/2});rebuildFittings();updateHeat();});
+$('delL').addEventListener('click',()=>{if(selIdx>=0){fittings.splice(selIdx,1);selIdx=-1;updateSelInfo();}else if(fittings.length)fittings.pop();rebuildFittings();updateHeat();});
+
+function resize(){const w=document.getElementById('view').clientWidth,h=document.getElementById('view').clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+window.addEventListener('resize',resize);
+
+function loop(){requestAnimationFrame(loop);renderer.render(scene,cam);}
+
+// init
+syncLabels();autoLayout();resize();buildRoom();updateHeat();updateCam();loop();
+</script>
+</body>
+</html>

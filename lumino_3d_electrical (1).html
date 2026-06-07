@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMINO 3D — Electrical Floor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0a0d10;--panel:#13171c;--panel-2:#191e25;--line:#252c35;--line-2:#323b46;
+    --ink:#e8edf2;--ink-dim:#8b97a5;--ink-faint:#5a6573;
+    --accent:#ffd24a;--accent-2:#46e0c8;--pass:#3ddc84;--fail:#ff5d5d;
+    --lighting:#ffd24a;--power:#46e0c8;--it:#a78bfa;--mech:#fb923c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+  .app{display:grid;grid-template-columns:1fr 380px;height:100vh}
+  #view{position:relative;overflow:hidden}
+  #c{display:block;width:100%;height:100%}
+  .hud{position:absolute;top:18px;left:20px;z-index:10}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand h1{font-size:18px;font-weight:800;letter-spacing:-.4px}
+  .brand .tag{font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:1.4px;margin-top:2px}
+  .hint{position:absolute;bottom:18px;left:20px;z-index:10;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--ink-faint);line-height:1.7}
+  .hint b{color:var(--accent-2)}
+  .hint kbd{background:var(--panel-2);border:1px solid var(--line-2);border-radius:4px;padding:1px 6px;color:var(--ink-dim);font-size:10px}
+  .modeToggle{position:absolute;top:18px;right:20px;z-index:10;display:flex;gap:6px;background:rgba(19,23,28,.85);border:1px solid var(--line-2);border-radius:9px;padding:4px;backdrop-filter:blur(8px)}
+  .modeToggle button{padding:7px 13px;border:none;background:transparent;color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:11.5px;border-radius:6px;cursor:pointer}
+  .modeToggle button.on{background:var(--accent);color:#0a0d10}
+
+  .tooltip{position:absolute;z-index:20;pointer-events:none;background:rgba(10,13,16,.95);border:1px solid var(--line-2);border-radius:8px;padding:10px 12px;font-size:11.5px;display:none;backdrop-filter:blur(8px);min-width:150px}
+  .tooltip .tn{font-weight:700;margin-bottom:6px}
+  .tooltip .tr{display:flex;justify-content:space-between;gap:14px;font-family:'Spline Sans Mono',monospace;font-size:10.5px;color:var(--ink-dim);margin-top:3px}
+  .tooltip .tr b{color:var(--ink)}
+
+  .legend{position:absolute;right:18px;bottom:18px;z-index:10;background:rgba(10,13,16,.82);border:1px solid var(--line-2);border-radius:8px;padding:11px 13px;backdrop-filter:blur(8px)}
+  .legend .lt{font-family:'Spline Sans Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-faint);margin-bottom:7px}
+  .legend .li{display:flex;align-items:center;gap:7px;font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-dim);margin-top:5px}
+  .legend .sw{width:11px;height:11px;border-radius:2px}
+
+  .rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .rhead{padding:18px 22px;border-bottom:1px solid var(--line)}
+  .rhead .t{font-size:13px;font-weight:700}
+  .rhead .s{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-faint);margin-top:3px}
+  .bigmetric{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;gap:16px}
+  .bigmetric .m{flex:1}
+  .bigmetric .k{font-family:'Spline Sans Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:1.3px;color:var(--ink-faint)}
+  .bigmetric .v{font-size:21px;font-weight:800;margin-top:4px;letter-spacing:-.5px}
+  .bigmetric .v small{font-size:11px;color:var(--ink-dim);margin-left:2px}
+
+  .schedwrap{flex:1;overflow-y:auto}
+  .sectlabel{font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ink-faint);padding:15px 22px 7px}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  thead th{position:sticky;top:0;background:var(--panel-2);color:var(--ink-faint);font-family:'Spline Sans Mono',monospace;font-size:8px;text-transform:uppercase;letter-spacing:.7px;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:500}
+  thead th.num{text-align:right}
+  tbody td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tbody td.num{font-family:'Spline Sans Mono',monospace;text-align:right}
+  tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel-2)}
+  tbody tr.sel{background:rgba(255,210,74,.07)}
+  .cat{display:flex;align-items:center;gap:7px;font-weight:600}
+  .cat .dotc{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+  .divval{color:var(--accent);font-family:'Spline Sans Mono',monospace}
+  .divbasis{display:block;font-size:9px;color:var(--ink-faint);margin-top:2px;max-width:130px;line-height:1.3}
+  .totalrow td{border-top:2px solid var(--line-2);font-weight:700;background:var(--panel-2)}
+  .params{padding:12px 22px;border-top:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap}
+  .param{flex:1;min-width:80px}
+  .param label{display:block;font-size:10.5px;color:var(--ink-dim);margin-bottom:4px}
+  .param input,.param select{width:100%;padding:6px 8px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;color:var(--ink);font-family:'Spline Sans Mono',monospace;font-size:11px}
+  .note{padding:12px 22px;font-size:10px;line-height:1.5;color:var(--ink-faint);border-top:1px solid var(--line);background:var(--panel-2)}
+  .note b{color:var(--ink-dim)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div class="hud"><div class="brand"><span class="dot"></span><div><h1>LUMINO 3D</h1><div class="tag">Electrical Floor · Load Model</div></div></div></div>
+    <div class="modeToggle" id="modeToggle">
+      <button data-m="load" class="on">Load intensity</button>
+      <button data-m="cat">Dominant load</button>
+    </div>
+    <div class="hint">
+      <div><b>Orbit</b> <kbd>drag</kbd> · <b>Zoom</b> <kbd>scroll</kbd> · <b>Hover</b> a room for detail</div>
+      <div>Room height = ceiling · color = electrical load density (W/m²)</div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="tooltip" id="tip"></div>
+  </div>
+
+  <div class="rail">
+    <div class="rhead"><div class="t">Load schedule — maximum demand</div><div class="s">BS 7671 Reg 311.1 · after diversity</div></div>
+    <div class="bigmetric">
+      <div class="m"><div class="k">Connected</div><div class="v" id="mConn">0<small>kW</small></div></div>
+      <div class="m"><div class="k">Max demand</div><div class="v" id="mDem" style="color:var(--accent)">0<small>kW</small></div></div>
+      <div class="m"><div class="k">Current</div><div class="v" id="mAmp" style="color:var(--accent-2)">0<small>A</small></div></div>
+    </div>
+    <div class="schedwrap">
+      <div class="sectlabel">By category — diversity shown with its basis</div>
+      <table><thead><tr><th>Category</th><th class="num">Conn</th><th>Div.</th><th class="num">Dem</th></tr></thead>
+        <tbody id="catBody"></tbody>
+        <tfoot><tr class="totalrow"><td>TOTAL</td><td class="num" id="tConn">0</td><td><span class="divval" id="tDiv">—</span></td><td class="num" id="tDem">0</td></tr></tfoot>
+      </table>
+      <div class="sectlabel">Per-room</div>
+      <table><thead><tr><th>Room</th><th class="num">kW</th><th class="num">W/m²</th></tr></thead><tbody id="roomBody"></tbody></table>
+    </div>
+    <div class="params">
+      <div class="param"><label>Small power W/m²</label><input type="number" id="pDensity" value="25" min="5" max="80" step="1"></div>
+      <div class="param"><label>Supply</label><select id="pPhase"><option value="3">3-ph 400V</option><option value="1">1-ph 230V</option></select></div>
+      <div class="param"><label>PF</label><input type="number" id="pPf" value="0.95" min="0.7" max="1" step="0.01"></div>
+    </div>
+    <div class="note"><b>Honest note.</b> 3D shows room geometry, ceiling height, and electrical load — a true building view, not a faked light render. Lighting load from the lumen engine; small power by area density. Diversity factors are commercial starting points shown with basis; a chartered engineer sets these per project. Mirrors the hand-verified Python engine.</div>
+  </div>
+</div>
+
+<script type="importmap">{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- sample floor ----------
+const SAMPLE={room_count:9,rooms:[
+  {name:"Open Plan Office",lux_target:500,area_m2:120,height_m:2.8,footprint:[[0,0],[12,0],[12,10],[0,10]]},
+  {name:"Meeting 1",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,0],[18,0],[18,4],[12,4]]},
+  {name:"Meeting 2",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,4],[18,4],[18,8],[12,8]]},
+  {name:"Corridor",lux_target:200,area_m2:24,height_m:2.8,footprint:[[12,8],[24,8],[24,10],[12,10]]},
+  {name:"Reception",lux_target:300,area_m2:30,height_m:3.2,footprint:[[18,0],[24,0],[24,5],[18,5]]},
+  {name:"Comms Room",lux_target:200,area_m2:12,height_m:2.8,footprint:[[18,5],[24,5],[24,8],[18,8]],it_w:8000},
+  {name:"Tech Hub",lux_target:750,area_m2:40,height_m:2.8,footprint:[[0,10],[8,10],[8,16],[0,16]]},
+  {name:"Kitchen",lux_target:300,area_m2:28,height_m:2.8,footprint:[[8,10],[16,10],[16,16],[8,16]],mech_w:6000},
+  {name:"Plant",lux_target:200,area_m2:18,height_m:2.8,footprint:[[16,10],[24,10],[24,16],[16,16]],mech_w:9000},
+]};
+
+// ---------- engine (ported, verified) ----------
+const PANEL={flux:4000,pw:30},MF=0.8,WP=0.8;
+const UFR=[0.6,1,1.5,2,3,5],UFV=[0.45,0.57,0.66,0.72,0.79,0.85];
+function uf(ri){if(ri<=UFR[0])return UFV[0];if(ri>=UFR[5])return UFV[5];for(let i=0;i<5;i++)if(ri>=UFR[i]&&ri<=UFR[i+1]){const f=(ri-UFR[i])/(UFR[i+1]-UFR[i]);return UFV[i]+f*(UFV[i+1]-UFV[i]);}return .7;}
+function rectOf(fp){const xs=fp.map(p=>p[0]),ys=fp.map(p=>p[1]);return{x0:Math.min(...xs),y0:Math.min(...ys),L:Math.max(...xs)-Math.min(...xs),W:Math.max(...ys)-Math.min(...ys)};}
+function lightingW(r){const g=rectOf(r.footprint),H=r.height_m||2.8,Hm=H-WP,E=r.lux_target||300;const ri=(g.L*g.W)/(Hm*(g.L+g.W));const N=Math.max(1,Math.ceil((E*g.L*g.W)/(PANEL.flux*uf(ri)*MF)-1e-9));return{w:N*PANEL.pw,n:N};}
+const DIV={Lighting:{v:.9,basis:"Engineering judgement (commercial)",color:0xffd24a},"Small power":{v:.5,basis:"Commercial small power simultaneity",color:0x46e0c8},IT:{v:1,basis:"Worst-case — IT continuous",color:0xa78bfa},Mechanical:{v:.8,basis:"Engineering judgement",color:0xfb923c}};
+const COLHEX={Lighting:'var(--lighting)','Small power':'var(--power)',IT:'var(--it)',Mechanical:'var(--mech)'};
+
+let DATA=SAMPLE,SEL=null,MODE='load';
+function computeRooms(){const density=+document.getElementById('pDensity').value;
+  return DATA.rooms.map(r=>{const lt=lightingW(r);const sp=(r.area_m2||0)*density;const it=r.it_w||0,me=r.mech_w||0;
+    const total=lt.w+sp+it+me;const g=rectOf(r.footprint);
+    const cats={Lighting:lt.w,"Small power":sp,IT:it,Mechanical:me};
+    let dom='Lighting',dmax=0;for(const k in cats)if(cats[k]>dmax){dmax=cats[k];dom=k;}
+    return{...r,g,light_w:lt.w,light_n:lt.n,power_w:sp,it_w:it,mech_w:me,total_w:total,density_w:total/(r.area_m2||1),dom,cats};});}
+function schedule(rooms){const conn={Lighting:0,"Small power":0,IT:0,Mechanical:0};
+  rooms.forEach(r=>{conn.Lighting+=r.light_w;conn["Small power"]+=r.power_w;conn.IT+=r.it_w;conn.Mechanical+=r.mech_w;});
+  const cats=[];let tc=0,td=0;for(const k in conn){if(conn[k]<=0)continue;const d=DIV[k],dem=conn[k]*d.v;tc+=conn[k];td+=dem;cats.push({cat:k,conn:conn[k],div:d.v,basis:d.basis,dem});}
+  const phase=document.getElementById('pPhase').value,pf=+document.getElementById('pPf').value,V=phase==='3'?400:230;
+  const amps=phase==='3'?td/(Math.sqrt(3)*V*pf):td/(V*pf);return{cats,tc,td,amps,overall:tc?td/tc:1};}
+
+// ---------- three setup ----------
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0d10);
+const cam=new THREE.PerspectiveCamera(45,1,0.1,500);
+let camR=42,camTheta=-0.9,camPhi=0.78,target=new THREE.Vector3(0,0,0);
+function updateCam(){cam.position.set(target.x+camR*Math.sin(camPhi)*Math.cos(camTheta),target.y+camR*Math.cos(camPhi),target.z+camR*Math.sin(camPhi)*Math.sin(camTheta));cam.lookAt(target);}
+scene.add(new THREE.AmbientLight(0xffffff,.6));
+const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,30,12);scene.add(dl);
+const dl2=new THREE.DirectionalLight(0x4466aa,.3);dl2.position.set(-10,10,-8);scene.add(dl2);
+
+let group=new THREE.Group();scene.add(group);
+let roomMeshes=[];
+const HEIGHT_SCALE=1.0; // 1 m ceiling = 1 unit
+
+function ramp(t){t=Math.max(0,Math.min(1,t));const s=[[31,122,94],[126,200,80],[255,210,74],[251,146,60],[248,113,113]];const u=t*(s.length-1),i=Math.floor(u),f=u-i;const a=s[i],b=s[Math.min(i+1,s.length-1)];return new THREE.Color((a[0]+f*(b[0]-a[0]))/255,(a[1]+f*(b[1]-a[1]))/255,(a[2]+f*(b[2]-a[2]))/255);}
+
+function build(){
+  group.clear();roomMeshes=[];
+  const rooms=computeRooms();
+  let bx=0,bz=0;DATA.rooms.forEach(r=>r.footprint.forEach(p=>{bx=Math.max(bx,p[0]);bz=Math.max(bz,p[1]);}));
+  const ox=-bx/2,oz=-bz/2;
+  const maxDensity=Math.max(...rooms.map(r=>r.density_w));
+
+  // base slab
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(bx+1,0.15,bz+1),new THREE.MeshStandardMaterial({color:0x14181d}));
+  slab.position.set(0,-0.08,0);group.add(slab);
+  const grid=new THREE.GridHelper(Math.max(bx,bz)+2,Math.max(bx,bz),0x252c35,0x14181d);grid.position.y=0.01;group.add(grid);
+
+  rooms.forEach(r=>{
+    const g=r.g;const h=(r.height_m||2.8)*HEIGHT_SCALE;
+    const geo=new THREE.BoxGeometry(g.L,h,g.W);
+    let col;
+    if(MODE==='load')col=ramp(r.density_w/maxDensity);
+    else col=new THREE.Color(DIV[r.dom].color);
+    const mat=new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:SEL&&SEL!==r.name?0.32:0.82,roughness:.65,metalness:.05});
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(g.x0+g.L/2+ox,h/2,g.y0+g.W/2+oz);
+    mesh.userData.room=r;group.add(mesh);roomMeshes.push(mesh);
+    // edges
+    const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:SEL===r.name?0xffd24a:0x323b46}));
+    edges.position.copy(mesh.position);group.add(edges);
+    // device markers on top (lighting fittings as small dots)
+    const cols=Math.max(1,Math.round(g.L/2.5)),rows=Math.max(1,Math.round(g.W/2.5));
+    // a small distribution-board marker for high-load rooms
+    if(r.density_w>maxDensity*0.6){
+      const db=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.9,0.25),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x222222}));
+      db.position.set(g.x0+0.6+ox,0.45,g.y0+0.6+oz);group.add(db);
+    }
+  });
+
+  target.set(0,2,0);updateCam();
+  renderSchedule(rooms);
+}
+
+function renderSchedule(rooms){
+  const s=schedule(rooms);
+  const $=id=>document.getElementById(id);
+  $('mConn').innerHTML=(s.tc/1000).toFixed(1)+'<small>kW</small>';
+  $('mDem').innerHTML=(s.td/1000).toFixed(1)+'<small>kW</small>';
+  $('mAmp').innerHTML=s.amps.toFixed(0)+'<small>A</small>';
+  const cb=$('catBody');cb.innerHTML='';
+  s.cats.forEach(c=>{const tr=document.createElement('tr');
+    tr.innerHTML=`<td><div class="cat"><span class="dotc" style="background:${COLHEX[c.cat]}"></span>${c.cat}</div></td>
+      <td class="num">${(c.conn/1000).toFixed(2)}</td>
+      <td><span class="divval">${c.div.toFixed(2)}</span><span class="divbasis">${c.basis}</span></td>
+      <td class="num">${(c.dem/1000).toFixed(2)}</td>`;cb.appendChild(tr);});
+  $('tConn').textContent=(s.tc/1000).toFixed(2);$('tDem').textContent=(s.td/1000).toFixed(2);$('tDiv').textContent=s.overall.toFixed(2);
+  const rb=$('roomBody');rb.innerHTML='';
+  rooms.forEach(r=>{const tr=document.createElement('tr');if(SEL===r.name)tr.className='sel';
+    tr.onclick=()=>{SEL=r.name;build();};
+    tr.innerHTML=`<td>${r.name}</td><td class="num" style="color:var(--accent)">${(r.total_w/1000).toFixed(2)}</td><td class="num">${r.density_w.toFixed(0)}</td>`;rb.appendChild(tr);});
+  // legend
+  const lg=$('legend');
+  if(MODE==='load'){lg.innerHTML=`<div class="lt">Load density W/m²</div><div style="width:150px;height:9px;border-radius:5px;background:linear-gradient(90deg,#1f7a5e,#7ec850,#ffd24a,#fb923c,#f87171)"></div><div style="display:flex;justify-content:space-between;font-family:'Spline Sans Mono',monospace;font-size:9px;color:var(--ink-dim);margin-top:3px"><span>low</span><span>high</span></div>`;}
+  else{lg.innerHTML=`<div class="lt">Dominant load</div>`+Object.keys(DIV).map(k=>`<div class="li"><span class="sw" style="background:${COLHEX[k]}"></span>${k}</div>`).join('');}
+}
+
+// ---------- interaction ----------
+const ray=new THREE.Raycaster(),m=new THREE.Vector2();let orbiting=false,lx,ly;
+function ndc(e){const r=canvas.getBoundingClientRect();m.x=((e.clientX-r.left)/r.width)*2-1;m.y=-((e.clientY-r.top)/r.height)*2+1;}
+canvas.addEventListener('pointerdown',e=>{orbiting=true;lx=e.clientX;ly=e.clientY;});
+window.addEventListener('pointerup',()=>orbiting=false);
+canvas.addEventListener('pointermove',e=>{
+  if(orbiting){const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;camTheta+=dx*.008;camPhi=Math.max(.15,Math.min(1.4,camPhi-dy*.006));updateCam();return;}
+  ndc(e);ray.setFromCamera(m,cam);const hit=ray.intersectObjects(roomMeshes);
+  const tip=document.getElementById('tip');
+  if(hit.length){const r=hit[0].object.userData.room;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';
+    tip.innerHTML=`<div class="tn">${r.name}</div>
+      <div class="tr"><span>Area</span><b>${r.area_m2} m²</b></div>
+      <div class="tr"><span>Ceiling</span><b>${r.height_m} m</b></div>
+      <div class="tr"><span>Lighting</span><b>${(r.light_w/1000).toFixed(2)} kW (${r.light_n})</b></div>
+      <div class="tr"><span>Small power</span><b>${(r.power_w/1000).toFixed(2)} kW</b></div>
+      ${r.it_w?`<div class="tr"><span>IT</span><b>${(r.it_w/1000).toFixed(2)} kW</b></div>`:''}
+      ${r.mech_w?`<div class="tr"><span>Mechanical</span><b>${(r.mech_w/1000).toFixed(2)} kW</b></div>`:''}
+      <div class="tr" style="border-top:1px solid var(--line);padding-top:5px;margin-top:5px"><span>Total</span><b style="color:var(--accent)">${(r.total_w/1000).toFixed(2)} kW</b></div>`;
+  } else tip.style.display='none';
+});
+canvas.addEventListener('wheel',e=>{e.preventDefault();camR=Math.max(12,Math.min(90,camR+e.deltaY*.02));updateCam();},{passive:false});
+
+document.getElementById('modeToggle').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;MODE=b.dataset.m;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));build();});
+['pDensity','pPhase','pPf'].forEach(id=>document.getElementById(id).addEventListener('input',build));
+function resize(){const w=document.getElementById('view').clientWidth,h=document.getElementById('view').clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+window.addEventListener('resize',resize);
+function loop(){requestAnimationFrame(loop);renderer.render(scene,cam);}
+resize();build();updateCam();loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMINO — Electrical Infrastructure Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0a0d10;--panel:#13171c;--panel-2:#191e25;--line:#252c35;--line-2:#323b46;
+    --ink:#e8edf2;--ink-dim:#8b97a5;--ink-faint:#5a6573;
+    --accent:#ffd24a;--accent-2:#46e0c8;--pass:#3ddc84;--fail:#ff5d5d;--warn:#ffb02e;
+    --lighting:#ffd24a;--power:#46e0c8;--it:#a78bfa;--mech:#fb923c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;flex-direction:column;height:100vh}
+
+  /* top bar */
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:13px 24px;border-bottom:1px solid var(--line);background:var(--panel);z-index:20}
+  .brand{display:flex;align-items:center;gap:11px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand h1{font-size:18px;font-weight:800;letter-spacing:-.5px}
+  .brand .tag{font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:1.4px;margin-top:2px}
+  .tabs{display:flex;gap:4px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:4px}
+  .tabs button{padding:8px 18px;border:none;background:transparent;color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:13px;border-radius:7px;cursor:pointer;transition:all .15s}
+  .tabs button.on{background:var(--accent);color:#0a0d10}
+  .topright{display:flex;gap:10px;align-items:center}
+  .filechip{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--accent-2)}
+  .btn{padding:8px 14px;border-radius:8px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent);color:var(--ink)}
+
+  /* global summary strip */
+  .summary{display:flex;border-bottom:1px solid var(--line);background:var(--panel-2)}
+  .summary .s{padding:12px 22px;border-right:1px solid var(--line)}
+  .summary .k{font-family:'Spline Sans Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:1.3px;color:var(--ink-faint)}
+  .summary .v{font-size:19px;font-weight:800;margin-top:3px;letter-spacing:-.5px}
+  .summary .v small{font-size:11px;color:var(--ink-dim);margin-left:2px;font-weight:500}
+
+  .body{flex:1;position:relative;overflow:hidden}
+  .pane{position:absolute;inset:0;display:none}
+  .pane.on{display:grid}
+  .pane.split{grid-template-columns:1fr 420px}
+
+  /* canvas */
+  .canvas-wrap{position:relative;display:flex;align-items:center;justify-content:center;padding:34px;background:radial-gradient(circle at 50% 40%,rgba(70,224,200,.04),transparent 60%),var(--bg);overflow:hidden}
+  .canvas-wrap::before{content:'';position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:42px 42px;opacity:.2;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%);mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%)}
+  #floorL,#floorP{position:relative;box-shadow:0 26px 80px rgba(0,0,0,.55);border-radius:4px}
+  #heatL{display:block;border-radius:4px;background:#0a0c0e}
+  #ovL{position:absolute;inset:0;pointer-events:none}
+  .rlabel{position:absolute;transform:translate(-50%,-50%);text-align:center;pointer-events:none;font-family:'Spline Sans Mono',monospace}
+  .rlabel .nm{font-size:10.5px;font-weight:600;color:#fff;text-shadow:0 1px 4px #000}
+  .rlabel .st{font-size:9px;margin-top:2px}
+  .rshape{position:absolute;border:1px solid rgba(255,255,255,.16);pointer-events:auto;cursor:pointer}
+  .rshape:hover{border-color:var(--accent)}
+  .rshape.sel{border-color:var(--accent);border-width:2px}
+  .fit{position:absolute;width:7px;height:7px;transform:translate(-50%,-50%);background:rgba(255,210,74,.9);border:1px solid rgba(255,255,255,.6);border-radius:1px;box-shadow:0 0 5px rgba(255,210,74,.5);pointer-events:none}
+
+  .room-p{position:absolute;border:1px solid var(--line-2);background:rgba(26,31,38,.55);cursor:pointer;overflow:hidden}
+  .room-p:hover{border-color:var(--accent)}
+  .room-p.sel{border-color:var(--accent);border-width:2px;background:rgba(255,210,74,.08)}
+  .room-p .rl{position:absolute;top:6px;left:8px;right:8px;font-family:'Spline Sans Mono',monospace}
+  .room-p .rl .nm{font-size:10px;font-weight:600;color:#fff}
+  .room-p .rl .lo{font-size:8.5px;color:var(--ink-dim);margin-top:1px}
+  .room-p .loadbar{position:absolute;bottom:0;left:0;right:0;height:5px;display:flex}
+
+  .legend{position:absolute;left:28px;bottom:22px;background:rgba(10,13,16,.84);border:1px solid var(--line-2);border-radius:8px;padding:10px 12px;backdrop-filter:blur(8px);display:flex;gap:13px;flex-wrap:wrap;max-width:300px}
+  .legend .li{display:flex;align-items:center;gap:6px;font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-dim)}
+  .legend .sw{width:10px;height:10px;border-radius:2px}
+
+  /* rail */
+  .rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .rail-h{padding:15px 20px;border-bottom:1px solid var(--line)}
+  .rail-h .t{font-size:12.5px;font-weight:700}
+  .rail-h .s{font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-faint);margin-top:3px}
+  .railscroll{flex:1;overflow-y:auto}
+
+  .sectlabel{font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ink-faint);padding:14px 20px 7px}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  thead th{position:sticky;top:0;background:var(--panel-2);color:var(--ink-faint);font-family:'Spline Sans Mono',monospace;font-size:8px;text-transform:uppercase;letter-spacing:.7px;text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);font-weight:500}
+  thead th.num{text-align:right}
+  tbody td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  tbody td.num{font-family:'Spline Sans Mono',monospace;text-align:right}
+  tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel-2)}
+  tbody tr.sel{background:rgba(255,210,74,.07)}
+  .pill{display:inline-block;padding:2px 7px;border-radius:20px;font-size:9.5px;font-weight:700;font-family:'Spline Sans Mono',monospace}
+  .pill.pass{color:var(--pass);background:rgba(61,220,132,.12)}.pill.fail{color:var(--fail);background:rgba(255,93,93,.12)}.pill.warn{color:var(--warn);background:rgba(255,176,46,.12)}
+  .cat{display:flex;align-items:center;gap:7px;font-weight:600}.cat .dotc{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+  .divval{color:var(--accent);font-family:'Spline Sans Mono',monospace}.divbasis{display:block;font-size:9px;color:var(--ink-faint);margin-top:2px;max-width:140px;line-height:1.3}
+  .totalrow td{border-top:2px solid var(--line-2);font-weight:700;background:var(--panel-2)}
+
+  .params{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:11px;flex-wrap:wrap}
+  .param{flex:1;min-width:78px}
+  .param label{display:block;font-size:10px;color:var(--ink-dim);margin-bottom:4px}
+  .param input,.param select{width:100%;padding:6px 8px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;color:var(--ink);font-family:'Spline Sans Mono',monospace;font-size:11px}
+  .note{padding:11px 20px;font-size:10px;line-height:1.5;color:var(--ink-faint);border-top:1px solid var(--line);background:var(--panel-2)}
+  .note b{color:var(--ink-dim)}
+
+  /* 3D */
+  #c{display:block;width:100%;height:100%}
+  .hud3d{position:absolute;top:16px;left:18px;z-index:10;font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--ink-faint);line-height:1.7}
+  .hud3d b{color:var(--accent-2)}
+  .mode3d{position:absolute;top:16px;right:18px;z-index:10;display:flex;gap:5px;background:rgba(19,23,28,.85);border:1px solid var(--line-2);border-radius:9px;padding:4px;backdrop-filter:blur(8px)}
+  .mode3d button{padding:6px 12px;border:none;background:transparent;color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:11px;border-radius:6px;cursor:pointer}
+  .mode3d button.on{background:var(--accent);color:#0a0d10}
+  .tip{position:absolute;z-index:30;pointer-events:none;background:rgba(10,13,16,.95);border:1px solid var(--line-2);border-radius:8px;padding:9px 11px;font-size:11px;display:none;backdrop-filter:blur(8px);min-width:140px}
+  .tip .tn{font-weight:700;margin-bottom:5px}.tip .tr{display:flex;justify-content:space-between;gap:12px;font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-dim);margin-top:3px}.tip .tr b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand"><span class="dot"></span><div><h1>LUMINO</h1><div class="tag">Electrical Infrastructure Engine</div></div></div>
+    <div class="tabs" id="tabs">
+      <button data-t="light" class="on">Lighting</button>
+      <button data-t="power">Small Power &amp; Loads</button>
+      <button data-t="model">3D Model</button>
+    </div>
+    <div class="topright"><span class="filechip" id="fileChip">sample floor · Level 2</span><label class="btn">Load floor.json<input type="file" id="fileIn" accept=".json" hidden></label></div>
+  </div>
+
+  <div class="summary" id="summary"></div>
+
+  <div class="body">
+    <!-- LIGHTING -->
+    <div class="pane split on" id="paneLight">
+      <div class="canvas-wrap"><div id="floorL"><canvas id="heatL"></canvas><div id="ovL"></div></div>
+        <div class="legend"><div class="li"><span class="sw" style="background:linear-gradient(90deg,#08111f,#1f7a5e,#ffd24a,#ff8a3d)"></span>Illuminance (lux)</div></div>
+      </div>
+      <div class="rail">
+        <div class="rail-h"><div class="t">Lighting compliance</div><div class="s">BS EN 12464-1:2021 · point-by-point</div></div>
+        <div class="railscroll">
+          <div class="sectlabel">Per-room — Em &amp; uniformity</div>
+          <table><thead><tr><th>Room</th><th class="num">Avg</th><th class="num">Uo</th><th class="num">Lum</th><th>Status</th></tr></thead><tbody id="lightBody"></tbody></table>
+        </div>
+        <div class="note"><b>Honest note.</b> Average illuminance &amp; uniformity from a real point-by-point solve (direct light only — absolute lux conservative; production defers to Radiance). Uniformity is what the lumen method alone can't give.</div>
+      </div>
+    </div>
+
+    <!-- POWER -->
+    <div class="pane split" id="panePower">
+      <div class="canvas-wrap"><div id="floorP"></div>
+        <div class="legend"><div class="li"><span class="sw" style="background:var(--lighting)"></span>Lighting</div><div class="li"><span class="sw" style="background:var(--power)"></span>Small power</div><div class="li"><span class="sw" style="background:var(--it)"></span>IT</div><div class="li"><span class="sw" style="background:var(--mech)"></span>Mech</div></div>
+      </div>
+      <div class="rail">
+        <div class="rail-h"><div class="t">Load schedule — maximum demand</div><div class="s">BS 7671 Reg 311.1 · after diversity</div></div>
+        <div class="railscroll">
+          <div class="sectlabel">By category — diversity shown with basis</div>
+          <table><thead><tr><th>Category</th><th class="num">Conn</th><th>Div.</th><th class="num">Dem</th></tr></thead><tbody id="catBody"></tbody>
+            <tfoot><tr class="totalrow"><td>TOTAL</td><td class="num" id="tConn">0</td><td><span class="divval" id="tDiv">—</span></td><td class="num" id="tDem">0</td></tr></tfoot></table>
+          <div class="sectlabel">Per-room loads</div>
+          <table><thead><tr><th>Room</th><th class="num">Light</th><th class="num">Power+</th><th class="num">Total</th></tr></thead><tbody id="roomBody"></tbody></table>
+        </div>
+        <div class="params">
+          <div class="param"><label>Small power W/m²</label><input type="number" id="pDensity" value="25" min="5" max="80" step="1"></div>
+          <div class="param"><label>Supply</label><select id="pPhase"><option value="3">3-ph 400V</option><option value="1">1-ph 230V</option></select></div>
+          <div class="param"><label>PF</label><input type="number" id="pPf" value="0.95" min="0.7" max="1" step="0.01"></div>
+        </div>
+        <div class="note"><b>Honest note.</b> Lighting load from the lumen engine; small power by area density. Diversity factors are commercial starting points with basis shown; a chartered engineer sets these per project. IT/thermostatic take no diversity. Mirrors the hand-verified Python.</div>
+      </div>
+    </div>
+
+    <!-- 3D -->
+    <div class="pane on-3d" id="paneModel" style="display:none">
+      <canvas id="c"></canvas>
+      <div class="hud3d"><div><b>Orbit</b> drag · <b>Zoom</b> scroll · <b>Hover</b> rooms</div><div>Height = ceiling · color = load density</div></div>
+      <div class="mode3d" id="mode3d"><button data-m="load" class="on">Load intensity</button><button data-m="cat">Dominant load</button></div>
+      <div class="legend" id="legend3d" style="left:auto;right:18px;bottom:18px"></div>
+      <div class="tip" id="tip"></div>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ============== shared room model ==============
+const SAMPLE={room_count:9,rooms:[
+  {name:"Open Plan Office",lux_target:500,area_m2:120,height_m:2.8,footprint:[[0,0],[12,0],[12,10],[0,10]]},
+  {name:"Meeting 1",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,0],[18,0],[18,4],[12,4]]},
+  {name:"Meeting 2",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,4],[18,4],[18,8],[12,8]]},
+  {name:"Corridor",lux_target:200,area_m2:24,height_m:2.8,footprint:[[12,8],[24,8],[24,10],[12,10]]},
+  {name:"Reception",lux_target:300,area_m2:30,height_m:3.2,footprint:[[18,0],[24,0],[24,5],[18,5]]},
+  {name:"Comms Room",lux_target:200,area_m2:12,height_m:2.8,footprint:[[18,5],[24,5],[24,8],[18,8]],it_w:8000},
+  {name:"Tech Hub",lux_target:750,area_m2:40,height_m:2.8,footprint:[[0,10],[8,10],[8,16],[0,16]]},
+  {name:"Kitchen",lux_target:300,area_m2:28,height_m:2.8,footprint:[[8,10],[16,10],[16,16],[8,16]],mech_w:6000},
+  {name:"Plant",lux_target:200,area_m2:18,height_m:2.8,footprint:[[16,10],[24,10],[24,16],[16,16]],mech_w:9000},
+]};
+let DATA=SAMPLE, SEL=null, TAB='light', MODE3D='load';
+
+// ============== engine (ported, verified) ==============
+const PANEL={flux:4000,pw:30},MF=0.8,WP=0.8;
+const VANG=[0,15,30,45,60,75,90],CAND=[1,.96,.86,.71,.5,.26,0];
+function intensity(t){const peak=PANEL.flux/Math.PI;t=Math.max(0,Math.min(90,t));for(let i=0;i<6;i++)if(t>=VANG[i]&&t<=VANG[i+1]){const f=(t-VANG[i])/(VANG[i+1]-VANG[i]);return peak*(CAND[i]+f*(CAND[i+1]-CAND[i]));}return 0;}
+const UFR=[0.6,1,1.5,2,3,5],UFV=[0.45,0.57,0.66,0.72,0.79,0.85];
+function uf(ri){if(ri<=UFR[0])return UFV[0];if(ri>=UFR[5])return UFV[5];for(let i=0;i<5;i++)if(ri>=UFR[i]&&ri<=UFR[i+1]){const f=(ri-UFR[i])/(UFR[i+1]-UFR[i]);return UFV[i]+f*(UFV[i+1]-UFV[i]);}return .7;}
+function rectOf(fp){const xs=fp.map(p=>p[0]),ys=fp.map(p=>p[1]);return{x0:Math.min(...xs),y0:Math.min(...ys),L:Math.max(...xs)-Math.min(...xs),W:Math.max(...ys)-Math.min(...ys)};}
+function gpos(n,s){const p=s/n,o=[];for(let i=0;i<n;i++)o.push(p*(i+0.5));return o;}
+function factor(N,L,W){let b=[1,N],bs=Infinity;for(let nx=1;nx<=N;nx++){const ny=Math.ceil(N/nx),a=(L/nx)/(W/ny),sc=Math.abs(Math.log(a));if(sc<bs){bs=sc;b=[nx,ny];}}return b;}
+function lighting(r){const g=rectOf(r.footprint),H=r.height_m||2.8,Hm=H-WP,E=r.lux_target||300;
+  const ri=(g.L*g.W)/(Hm*(g.L+g.W));const N=Math.max(1,Math.ceil((E*g.L*g.W)/(PANEL.flux*uf(ri)*MF)-1e-9));
+  const [nx,ny]=factor(N,g.L,g.W);const lx=gpos(nx,g.L),ly=gpos(ny,g.W);const fit=[];lx.forEach(x=>ly.forEach(y=>fit.push([x,y])));
+  const res=11,fx=gpos(res,g.L),fy=gpos(res,g.W);let mn=Infinity,mx=-Infinity,sum=0;const pts=[];
+  for(const x of fx)for(const y of fy){let e=0;for(const[px,py]of fit){const hd=Math.hypot(x-px,y-py),d=Math.hypot(hd,Hm),th=Math.atan2(hd,Hm)*180/Math.PI;e+=intensity(th)*(Hm/d)/(d*d);}pts.push([x,y,e]);sum+=e;if(e<mn)mn=e;if(e>mx)mx=e;}
+  const avg=sum/(res*res),uo=avg>0?mn/avg:0;
+  return{g,fit:fit.map(([x,y])=>[x+g.x0,y+g.y0]),avg,min:mn,max:mx,uo,N:fit.length,res,pts,E,
+    passE:avg>=E,passU:uo>=0.6,w:fit.length*PANEL.pw};
+}
+const DIV={Lighting:{v:.9,basis:"Engineering judgement (commercial)"},"Small power":{v:.5,basis:"Commercial small power simultaneity"},IT:{v:1,basis:"Worst-case — IT continuous"},Mechanical:{v:.8,basis:"Engineering judgement"}};
+const CHEX={Lighting:'var(--lighting)','Small power':'var(--power)',IT:'var(--it)',Mechanical:'var(--mech)'};
+const CINT={Lighting:0xffd24a,"Small power":0x46e0c8,IT:0xa78bfa,Mechanical:0xfb923c};
+
+function compute(){
+  const density=+document.getElementById('pDensity').value;
+  return DATA.rooms.map(r=>{const L=lighting(r);const sp=(r.area_m2||0)*density,it=r.it_w||0,me=r.mech_w||0;
+    const total=L.w+sp+it+me;const cats={Lighting:L.w,"Small power":sp,IT:it,Mechanical:me};
+    let dom='Lighting',dm=0;for(const k in cats)if(cats[k]>dm){dm=cats[k];dom=k;}
+    return{...r,L,light_w:L.w,power_w:sp,it_w:it,mech_w:me,total_w:total,density_w:total/(r.area_m2||1),dom,cats};});
+}
+function schedule(rooms){const conn={Lighting:0,"Small power":0,IT:0,Mechanical:0};
+  rooms.forEach(r=>{conn.Lighting+=r.light_w;conn["Small power"]+=r.power_w;conn.IT+=r.it_w;conn.Mechanical+=r.mech_w;});
+  const cats=[];let tc=0,td=0;for(const k in conn){if(conn[k]<=0)continue;const d=DIV[k],dem=conn[k]*d.v;tc+=conn[k];td+=dem;cats.push({cat:k,conn:conn[k],div:d.v,basis:d.basis,dem});}
+  const phase=document.getElementById('pPhase').value,pf=+document.getElementById('pPf').value,V=phase==='3'?400:230;
+  const amps=phase==='3'?td/(Math.sqrt(3)*V*pf):td/(V*pf);return{cats,tc,td,amps,overall:tc?td/tc:1};}
+
+function ramp(t,floorColors){t=Math.max(0,Math.min(1,t));const s=floorColors||[[8,17,31],[13,59,107],[31,122,94],[126,200,80],[255,210,74],[255,138,61]];const u=t*(s.length-1),i=Math.floor(u),f=u-i;const a=s[i],b=s[Math.min(i+1,s.length-1)];return[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1]),a[2]+f*(b[2]-a[2])];}
+
+// ============== shared geometry helpers ==============
+function bounds(){let bx=0,bz=0;DATA.rooms.forEach(r=>r.footprint.forEach(p=>{bx=Math.max(bx,p[0]);bz=Math.max(bz,p[1]);}));return[bx,bz];}
+
+// ============== summary strip ==============
+function renderSummary(rooms,sch){
+  const lightFail=rooms.filter(r=>!(r.L.passE&&r.L.passU)).length;
+  const el=document.getElementById('summary');
+  el.innerHTML=`
+   <div class="s"><div class="k">Rooms</div><div class="v">${rooms.length}</div></div>
+   <div class="s"><div class="k">Lighting compliant</div><div class="v" style="color:${lightFail?'var(--warn)':'var(--pass)'}">${rooms.length-lightFail}/${rooms.length}</div></div>
+   <div class="s"><div class="k">Total luminaires</div><div class="v">${rooms.reduce((a,r)=>a+r.L.N,0)}</div></div>
+   <div class="s"><div class="k">Connected load</div><div class="v">${(sch.tc/1000).toFixed(1)}<small>kW</small></div></div>
+   <div class="s"><div class="k">Max demand</div><div class="v" style="color:var(--accent)">${(sch.td/1000).toFixed(1)}<small>kW</small></div></div>
+   <div class="s"><div class="k">Supply current</div><div class="v" style="color:var(--accent-2)">${sch.amps.toFixed(0)}<small>A</small></div></div>`;
+}
+
+// ============== LIGHTING pane ==============
+function drawLighting(rooms){
+  const [bx,bz]=bounds();const wrap=document.getElementById('paneLight').querySelector('.canvas-wrap');
+  const maxW=wrap.clientWidth-68,maxH=wrap.clientHeight-68;const scale=Math.min(maxW/bx,maxH/bz);
+  const W=Math.round(bx*scale),H=Math.round(bz*scale);
+  const fl=document.getElementById('floorL');fl.style.width=W+'px';fl.style.height=H+'px';
+  const cv=document.getElementById('heatL');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+  ctx.fillStyle='#0a0c0e';ctx.fillRect(0,0,W,H);
+  let legHi=600;rooms.forEach(r=>legHi=Math.max(legHi,r.L.max));
+  rooms.forEach(r=>{const g=r.L.g,res=r.L.res,cw=(g.L/res)*scale,ch=(g.W/res)*scale;let k=0;
+    for(let ix=0;ix<res;ix++)for(let iy=0;iy<res;iy++){const v=r.L.pts[k][2];k++;
+      const px=(g.x0+(ix+0.5)*(g.L/res))*scale,py=(g.y0+(iy+0.5)*(g.W/res))*scale;
+      const c=ramp(v/legHi);ctx.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;ctx.fillRect(px-cw/2-.5,py-ch/2-.5,cw+1,ch+1);}});
+  const ov=document.getElementById('ovL');ov.innerHTML='';
+  rooms.forEach(r=>{const g=r.L.g;
+    const sh=document.createElement('div');sh.className='rshape'+(SEL===r.name?' sel':'');sh.style.left=(g.x0*scale)+'px';sh.style.top=(g.y0*scale)+'px';sh.style.width=(g.L*scale)+'px';sh.style.height=(g.W*scale)+'px';sh.onclick=()=>{SEL=r.name;render();};ov.appendChild(sh);
+    r.L.fit.forEach(([x,y])=>{const d=document.createElement('div');d.className='fit';d.style.left=(x*scale)+'px';d.style.top=(y*scale)+'px';ov.appendChild(d);});
+    const lb=document.createElement('div');lb.className='rlabel';lb.style.left=((g.x0+g.L/2)*scale)+'px';lb.style.top=((g.y0+g.W/2)*scale)+'px';
+    const ok=r.L.passE&&r.L.passU,col=ok?'#3ddc84':'#ff5d5d';
+    lb.innerHTML=`<div class="nm">${r.name}</div><div class="st" style="color:${col}">${Math.round(r.L.avg)} lx · Uo ${r.L.uo.toFixed(2)}</div>`;ov.appendChild(lb);});
+  const tb=document.getElementById('lightBody');tb.innerHTML='';
+  rooms.forEach(r=>{const ok=r.L.passE&&r.L.passU;const tr=document.createElement('tr');if(SEL===r.name)tr.className='sel';tr.onclick=()=>{SEL=r.name;render();};
+    tr.innerHTML=`<td>${r.name}</td><td class="num" style="color:${r.L.passE?'var(--pass)':'var(--fail)'}">${Math.round(r.L.avg)}</td>
+      <td class="num" style="color:${r.L.passU?'var(--pass)':'var(--fail)'}">${r.L.uo.toFixed(2)}</td><td class="num">${r.L.N}</td>
+      <td><span class="pill ${ok?'pass':'fail'}">${ok?'PASS':'FAIL'}</span></td>`;tb.appendChild(tr);});
+}
+
+// ============== POWER pane ==============
+function drawPower(rooms,sch){
+  const [bx,bz]=bounds();const wrap=document.getElementById('panePower').querySelector('.canvas-wrap');
+  const maxW=wrap.clientWidth-68,maxH=wrap.clientHeight-68;const scale=Math.min(maxW/bx,maxH/bz);
+  const fl=document.getElementById('floorP');fl.style.width=(bx*scale)+'px';fl.style.height=(bz*scale)+'px';fl.innerHTML='';
+  rooms.forEach(r=>{const g=r.L.g;const d=document.createElement('div');d.className='room-p'+(SEL===r.name?' sel':'');
+    d.style.left=(g.x0*scale)+'px';d.style.top=(g.y0*scale)+'px';d.style.width=(g.L*scale)+'px';d.style.height=(g.W*scale)+'px';d.onclick=()=>{SEL=r.name;render();};
+    const segs=[['var(--lighting)',r.light_w],['var(--power)',r.power_w],['var(--it)',r.it_w],['var(--mech)',r.mech_w]];
+    let bar='<div class="loadbar">';segs.forEach(([c,w])=>{if(w>0)bar+=`<div style="flex:${w};background:${c}"></div>`;});bar+='</div>';
+    d.innerHTML=`<div class="rl"><div class="nm">${r.name}</div><div class="lo">${(r.total_w/1000).toFixed(2)} kW</div></div>${bar}`;fl.appendChild(d);});
+  const cb=document.getElementById('catBody');cb.innerHTML='';
+  sch.cats.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML=`<td><div class="cat"><span class="dotc" style="background:${CHEX[c.cat]}"></span>${c.cat}</div></td><td class="num">${(c.conn/1000).toFixed(2)}</td><td><span class="divval">${c.div.toFixed(2)}</span><span class="divbasis">${c.basis}</span></td><td class="num">${(c.dem/1000).toFixed(2)}</td>`;cb.appendChild(tr);});
+  document.getElementById('tConn').textContent=(sch.tc/1000).toFixed(2);document.getElementById('tDem').textContent=(sch.td/1000).toFixed(2);document.getElementById('tDiv').textContent=sch.overall.toFixed(2);
+  const rb=document.getElementById('roomBody');rb.innerHTML='';
+  rooms.forEach(r=>{const tr=document.createElement('tr');if(SEL===r.name)tr.className='sel';tr.onclick=()=>{SEL=r.name;render();};
+    tr.innerHTML=`<td>${r.name}</td><td class="num">${(r.light_w/1000).toFixed(2)}</td><td class="num">${((r.power_w+r.it_w+r.mech_w)/1000).toFixed(2)}</td><td class="num" style="color:var(--accent)">${(r.total_w/1000).toFixed(2)}</td>`;rb.appendChild(tr);});
+}
+
+// ============== 3D pane ==============
+let renderer,scene,cam,group,roomMeshes=[],camR=42,camTheta=-0.9,camPhi=0.78,target,threeReady=false;
+function init3D(){
+  const canvas=document.getElementById('c');
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0d10);
+  cam=new THREE.PerspectiveCamera(45,1,0.1,500);target=new THREE.Vector3(0,2,0);
+  scene.add(new THREE.AmbientLight(0xffffff,.6));
+  const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,30,12);scene.add(dl);
+  const dl2=new THREE.DirectionalLight(0x4466aa,.3);dl2.position.set(-10,10,-8);scene.add(dl2);
+  group=new THREE.Group();scene.add(group);
+  const ray=new THREE.Raycaster(),m=new THREE.Vector2();let orbiting=false,lx,ly;
+  function ndc(e){const r=canvas.getBoundingClientRect();m.x=((e.clientX-r.left)/r.width)*2-1;m.y=-((e.clientY-r.top)/r.height)*2+1;}
+  canvas.addEventListener('pointerdown',e=>{orbiting=true;lx=e.clientX;ly=e.clientY;});
+  window.addEventListener('pointerup',()=>orbiting=false);
+  canvas.addEventListener('pointermove',e=>{
+    if(orbiting){const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;camTheta+=dx*.008;camPhi=Math.max(.15,Math.min(1.4,camPhi-dy*.006));updateCam();return;}
+    ndc(e);ray.setFromCamera(m,cam);const hit=ray.intersectObjects(roomMeshes);const tip=document.getElementById('tip');
+    if(hit.length){const r=hit[0].object.userData.room;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';
+      tip.innerHTML=`<div class="tn">${r.name}</div><div class="tr"><span>Area</span><b>${r.area_m2} m²</b></div><div class="tr"><span>Lighting</span><b>${(r.light_w/1000).toFixed(2)} kW</b></div><div class="tr"><span>Small power</span><b>${(r.power_w/1000).toFixed(2)} kW</b></div>${r.it_w?`<div class="tr"><span>IT</span><b>${(r.it_w/1000).toFixed(2)} kW</b></div>`:''}${r.mech_w?`<div class="tr"><span>Mech</span><b>${(r.mech_w/1000).toFixed(2)} kW</b></div>`:''}<div class="tr" style="border-top:1px solid var(--line);padding-top:5px;margin-top:5px"><span>Total</span><b style="color:var(--accent)">${(r.total_w/1000).toFixed(2)} kW</b></div>`;
+    } else tip.style.display='none';
+  });
+  canvas.addEventListener('wheel',e=>{e.preventDefault();camR=Math.max(12,Math.min(90,camR+e.deltaY*.02));updateCam();},{passive:false});
+  threeReady=true;
+}
+function updateCam(){cam.position.set(target.x+camR*Math.sin(camPhi)*Math.cos(camTheta),target.y+camR*Math.cos(camPhi),target.z+camR*Math.sin(camPhi)*Math.sin(camTheta));cam.lookAt(target);}
+function build3D(rooms){
+  if(!threeReady)init3D();
+  group.clear();roomMeshes=[];
+  const [bx,bz]=bounds();const ox=-bx/2,oz=-bz/2;const maxD=Math.max(...rooms.map(r=>r.density_w));
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(bx+1,0.15,bz+1),new THREE.MeshStandardMaterial({color:0x14181d}));slab.position.set(0,-0.08,0);group.add(slab);
+  const grid=new THREE.GridHelper(Math.max(bx,bz)+2,Math.max(bx,bz),0x252c35,0x14181d);grid.position.y=0.01;group.add(grid);
+  rooms.forEach(r=>{const g=r.L.g,h=(r.height_m||2.8);const geo=new THREE.BoxGeometry(g.L,h,g.W);
+    let col;if(MODE3D==='load'){const c=ramp(r.density_w/maxD,[[31,122,94],[126,200,80],[255,210,74],[251,146,60],[248,113,113]]);col=new THREE.Color(c[0]/255,c[1]/255,c[2]/255);}else col=new THREE.Color(CINT[r.dom]);
+    const mat=new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:SEL&&SEL!==r.name?0.3:0.82,roughness:.65});
+    const mesh=new THREE.Mesh(geo,mat);mesh.position.set(g.x0+g.L/2+ox,h/2,g.y0+g.W/2+oz);mesh.userData.room=r;group.add(mesh);roomMeshes.push(mesh);
+    const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:SEL===r.name?0xffd24a:0x323b46}));ed.position.copy(mesh.position);group.add(ed);
+    if(r.density_w>maxD*0.6){const db=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.9,0.25),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x222222}));db.position.set(g.x0+0.6+ox,0.45,g.y0+0.6+oz);group.add(db);}});
+  target.set(0,2,0);updateCam();
+  const lg=document.getElementById('legend3d');
+  if(MODE3D==='load')lg.innerHTML=`<div class="li" style="display:block"><div style="font-size:8.5px;letter-spacing:1.4px;color:var(--ink-faint);margin-bottom:6px">LOAD DENSITY W/m²</div><div style="width:140px;height:9px;border-radius:5px;background:linear-gradient(90deg,#1f7a5e,#7ec850,#ffd24a,#fb923c,#f87171)"></div></div>`;
+  else lg.innerHTML=Object.keys(CINT).map(k=>`<div class="li"><span class="sw" style="background:${CHEX[k]}"></span>${k}</div>`).join('');
+}
+let rafStarted=false;function loop(){requestAnimationFrame(loop);if(threeReady&&TAB==='model')renderer.render(scene,cam);}
+
+// ============== orchestration ==============
+function render(){
+  const rooms=compute();const sch=schedule(rooms);
+  renderSummary(rooms,sch);
+  if(TAB==='light')drawLighting(rooms);
+  else if(TAB==='power')drawPower(rooms,sch);
+  else if(TAB==='model'){build3D(rooms);if(threeReady)resize3D();}
+}
+function resize3D(){const view=document.getElementById('paneModel');const w=view.clientWidth,h=view.clientHeight;if(w&&h){renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}}
+
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));
+  document.getElementById('paneLight').style.display=TAB==='light'?'grid':'none';
+  document.getElementById('panePower').style.display=TAB==='power'?'grid':'none';
+  document.getElementById('paneModel').style.display=TAB==='model'?'block':'none';
+  render();});
+document.getElementById('mode3d').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;MODE3D=b.dataset.m;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));render();});
+['pDensity','pPhase','pPf'].forEach(id=>document.getElementById(id).addEventListener('input',render));
+document.getElementById('fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{DATA=JSON.parse(rd.result);document.getElementById('fileChip').textContent=f.name+' · '+DATA.room_count+' rooms';SEL=null;render();}catch(err){alert('Parse error: '+err.message);}};rd.readAsText(f);});
+window.addEventListener('resize',()=>{render();if(threeReady)resize3D();});
+
+loop();render();
+</script>
+</body>
+</html>

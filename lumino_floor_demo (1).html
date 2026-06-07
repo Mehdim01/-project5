@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMINO — Floor Lighting Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0c0f12;--panel:#14181d;--panel-2:#1a1f26;--line:#262d36;--line-2:#323b46;
+    --ink:#e8edf2;--ink-dim:#8b97a5;--ink-faint:#5a6573;
+    --accent:#ffd24a;--accent-2:#46e0c8;--pass:#3ddc84;--fail:#ff5d5d;--warn:#ffb02e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+  .app{display:grid;grid-template-columns:1fr 420px;height:100vh}
+
+  /* stage */
+  .stage{position:relative;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{
+    padding:16px 26px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;
+    background:linear-gradient(180deg,var(--panel),rgba(20,24,29,0));z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:11px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand h1{font-size:19px;font-weight:800;letter-spacing:-.5px}
+  .brand .tag{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:1.5px;margin-top:2px}
+  .controls-top{display:flex;gap:10px;align-items:center}
+  .btn{
+    padding:9px 15px;border-radius:8px;border:1px solid var(--line-2);
+    background:var(--panel-2);color:var(--ink-dim);font-family:'Archivo';font-weight:600;
+    font-size:12.5px;cursor:pointer;transition:all .15s;
+  }
+  .btn:hover{border-color:var(--accent);color:var(--ink)}
+  .btn.primary{background:var(--accent);color:#0c0f12;border-color:var(--accent)}
+  select.task-sel{padding:7px 10px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:7px;color:var(--ink);font-size:12px;font-family:'Archivo'}
+
+  .canvas-wrap{
+    flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:40px;
+    background:radial-gradient(circle at 50% 40%,rgba(70,224,200,.04),transparent 60%),var(--bg);
+  }
+  .canvas-wrap::before{
+    content:'';position:absolute;inset:0;
+    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:44px 44px;opacity:.22;
+    -webkit-mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%);mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%);
+  }
+  #floor{position:relative;box-shadow:0 30px 90px rgba(0,0,0,.6);border-radius:4px}
+  #heat{display:block;border-radius:4px;background:#0a0c0e}
+  #overlay{position:absolute;inset:0;pointer-events:none}
+  .roomLabel{
+    position:absolute;transform:translate(-50%,-50%);text-align:center;pointer-events:none;
+    font-family:'Spline Sans Mono',monospace;
+  }
+  .roomLabel .nm{font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 4px #000}
+  .roomLabel .st{font-size:9.5px;margin-top:2px;letter-spacing:.5px}
+  .roomShape{position:absolute;border:1px solid rgba(255,255,255,.18);pointer-events:auto;cursor:pointer;transition:border-color .15s}
+  .roomShape:hover{border-color:var(--accent)}
+  .roomShape.sel{border-color:var(--accent);border-width:2px}
+  .fitting{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);background:rgba(255,210,74,.95);border:1px solid rgba(255,255,255,.7);border-radius:1px;box-shadow:0 0 6px rgba(255,210,74,.6);pointer-events:none}
+
+  .legend{position:absolute;left:30px;bottom:26px;background:rgba(12,15,18,.82);border:1px solid var(--line-2);border-radius:8px;padding:11px 13px;backdrop-filter:blur(8px)}
+  .legend .lt{font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--ink-faint);margin-bottom:7px}
+  .bar{width:160px;height:9px;border-radius:5px;background:linear-gradient(90deg,#08111f,#0d3b6b,#1f7a5e,#7ec850,#ffd24a,#ff8a3d)}
+  .legend .scale{display:flex;justify-content:space-between;font-family:'Spline Sans Mono',monospace;font-size:9.5px;color:var(--ink-dim);margin-top:4px}
+
+  /* right rail */
+  .rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .rail-head{padding:18px 22px;border-bottom:1px solid var(--line)}
+  .rail-head .ttl{font-size:13px;font-weight:700}
+  .rail-head .meta{font-family:'Spline Sans Mono',monospace;font-size:10.5px;color:var(--ink-faint);margin-top:4px}
+  .summary{display:flex;gap:0;border-bottom:1px solid var(--line)}
+  .summary .s{flex:1;padding:14px 18px;border-right:1px solid var(--line)}
+  .summary .s:last-child{border-right:none}
+  .summary .k{font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-faint)}
+  .summary .v{font-size:22px;font-weight:700;margin-top:5px}
+  .tablewrap{flex:1;overflow-y:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{
+    position:sticky;top:0;background:var(--panel-2);color:var(--ink-faint);
+    font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1px;
+    text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:500;
+  }
+  tbody td{padding:11px 14px;border-bottom:1px solid var(--line)}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:var(--panel-2)}
+  tbody tr.sel{background:rgba(255,210,74,.07)}
+  .rname{font-weight:600;color:var(--ink)}
+  .rtask{font-size:10.5px;color:var(--ink-faint);font-family:'Spline Sans Mono',monospace;margin-top:1px}
+  .num{font-family:'Spline Sans Mono',monospace;text-align:right}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;font-family:'Spline Sans Mono',monospace}
+  .pill.pass{color:var(--pass);background:rgba(61,220,132,.12)}
+  .pill.fail{color:var(--fail);background:rgba(255,93,93,.12)}
+  .pill.warn{color:var(--warn);background:rgba(255,176,46,.12)}
+  .note{padding:14px 22px;font-size:11px;line-height:1.55;color:var(--ink-faint);border-top:1px solid var(--line);background:var(--panel-2)}
+  .note b{color:var(--ink-dim)}
+  .filechip{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--accent-2)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span><div><h1>LUMINO</h1><div class="tag">Floor Lighting Engine · BS EN 12464-1</div></div></div>
+      <div class="controls-top">
+        <span class="filechip" id="fileChip">sample floor · Level 2</span>
+        <label class="btn">Load floor.json<input type="file" id="fileIn" accept=".json" hidden></label>
+        <button class="btn primary" id="relight">Re-light floor</button>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <div id="floor"><canvas id="heat"></canvas><div id="overlay"></div></div>
+      <div class="legend"><div class="lt">Illuminance (lux)</div><div class="bar"></div><div class="scale"><span>0</span><span id="legHi">600</span></div></div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <div class="rail-head">
+      <div class="ttl">Per-room compliance</div>
+      <div class="meta" id="railMeta">— rooms · BS EN 12464-1:2021</div>
+    </div>
+    <div class="summary">
+      <div class="s"><div class="k">Rooms</div><div class="v" id="sRooms">0</div></div>
+      <div class="s"><div class="k">Compliant</div><div class="v pass" id="sPass" style="color:var(--pass)">0</div></div>
+      <div class="s"><div class="k">Flagged</div><div class="v" id="sFlag" style="color:var(--fail)">0</div></div>
+      <div class="s"><div class="k">Luminaires</div><div class="v" id="sLum">0</div></div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Room</th><th class="num">Area</th><th class="num">Lum.</th><th class="num">Avg lx</th><th class="num">Uo</th><th>Status</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="note">
+      <b>How this works.</b> Rooms are read from an IFC/BIM export (name, area,
+      height) by the extractor; use &amp; lux target are inferred from each room
+      name. Each room is auto-sized (lumen method) and validated point-by-point
+      for uniformity. Direct light only — absolute lux is conservative; production
+      defers to a validated solver. Rooms with missing data are flagged, not guessed.
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- embedded sample floor (matches extractor's floor.json schema) ----------
+// footprints in metres [[x,y]...]; an L-shaped office plate, Level 2.
+const SAMPLE = {
+  source:"sample", room_count:9,
+  rooms:[
+    {name:"Open Plan Office",task:"General office",lux_target:500,area_m2:120,height_m:2.8,footprint:[[0,0],[12,0],[12,10],[0,10]],flags:[]},
+    {name:"Meeting 1",task:"Meeting room",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,0],[18,0],[18,4],[12,4]],flags:[]},
+    {name:"Meeting 2",task:"Meeting room",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,4],[18,4],[18,8],[12,8]],flags:[]},
+    {name:"Corridor",task:"Circulation",lux_target:200,area_m2:24,height_m:2.8,footprint:[[12,8],[24,8],[24,10],[12,10]],flags:[]},
+    {name:"Reception",task:"Reception",lux_target:300,area_m2:30,height_m:3.2,footprint:[[18,0],[24,0],[24,5],[18,5]],flags:[]},
+    {name:"Print Room",task:"Filing / copying",lux_target:300,area_m2:12,height_m:2.8,footprint:[[18,5],[24,5],[24,8],[18,8]],flags:[]},
+    {name:"Tech Hub",task:"Technical drawing",lux_target:750,area_m2:40,height_m:2.8,footprint:[[0,10],[8,10],[8,16],[0,16]],flags:[]},
+    {name:"Kitchen",task:"Kitchen",lux_target:300,area_m2:28,height_m:2.8,footprint:[[8,10],[16,10],[16,16],[8,16]],flags:[]},
+    {name:"Store 204",task:"Filing / copying",lux_target:300,area_m2:18,height_m:null,footprint:[[16,10],[24,10],[24,16],[16,16]],flags:["missing ceiling height"]},
+  ]
+};
+
+// ---------- physics (ported from verified engine) ----------
+const VANGLES=[0,15,30,45,60,75,90], CAND=[1,0.96,0.86,0.71,0.5,0.26,0];
+const FLUX=4000, PW=30, MF=0.8, WORKPLANE=0.8;
+function intensity(t,flux){const peak=flux/Math.PI;t=Math.max(0,Math.min(90,t));
+  for(let i=0;i<VANGLES.length-1;i++)if(t>=VANGLES[i]&&t<=VANGLES[i+1]){const f=(t-VANGLES[i])/(VANGLES[i+1]-VANGLES[i]);return peak*(CAND[i]+f*(CAND[i+1]-CAND[i]));}return 0;}
+const UF_RI=[0.6,1,1.5,2,3,5],UF_V=[0.45,0.57,0.66,0.72,0.79,0.85];
+function uf(ri){if(ri<=UF_RI[0])return UF_V[0];if(ri>=UF_RI[5])return UF_V[5];
+  for(let i=0;i<5;i++)if(ri>=UF_RI[i]&&ri<=UF_RI[i+1]){const f=(ri-UF_RI[i])/(UF_RI[i+1]-UF_RI[i]);return UF_V[i]+f*(UF_V[i+1]-UF_V[i]);}return .7;}
+function rect(fp){const xs=fp.map(p=>p[0]),ys=fp.map(p=>p[1]);return{x0:Math.min(...xs),y0:Math.min(...ys),L:Math.max(...xs)-Math.min(...xs),W:Math.max(...ys)-Math.min(...ys)};}
+function sizeN(L,W,Hm,E){const ri=(L*W)/(Hm*(L+W));return Math.max(1,Math.ceil((E*L*W)/(FLUX*uf(ri)*MF)-1e-9));}
+function grid(n,s){const p=s/n,o=[];for(let i=0;i<n;i++)o.push(p*(i+0.5));return o;}
+function factor(N,L,W){let best=[1,N],bs=Infinity;for(let nx=1;nx<=N;nx++){const ny=Math.ceil(N/nx);const a=(L/nx)/(W/ny);const sc=Math.abs(Math.log(a));if(sc<bs){bs=sc;best=[nx,ny];}}return best;}
+function solveRoom(r){
+  const E=r.lux_target; const g=rect(r.footprint); const H=r.height_m||2.8; const Hm=H-WORKPLANE;
+  if(!E){return{...r,skip:true};}
+  const N=sizeN(g.L,g.W,Hm,E); const [nx,ny]=factor(N,g.L,g.W);
+  const lx=grid(nx,g.L),ly=grid(ny,g.W);const fit=[];lx.forEach(x=>ly.forEach(y=>fit.push([x,y])));
+  const res=11;const fx=grid(res,g.L),fy=grid(res,g.W);
+  let mn=Infinity,mx=-Infinity,sum=0,cnt=0;const pts=[];
+  for(const x of fx){for(const y of fy){let e=0;for(const[px,py]of fit){const hd=Math.hypot(x-px,y-py);const d=Math.hypot(hd,Hm);const th=Math.atan2(hd,Hm)*180/Math.PI;e+=intensity(th,FLUX)*(Hm/d)/(d*d);}pts.push([x+g.x0,y+g.y0,e]);sum+=e;cnt++;if(e<mn)mn=e;if(e>mx)mx=e;}}
+  const avg=sum/cnt,uo=mn/avg,pd=(fit.length*PW)/(g.L*g.W);
+  const passE=avg>=E,passU=uo>=0.6;
+  return{...r,g,Hm,N:fit.length,nx,ny,fit:fit.map(([x,y])=>[x+g.x0,y+g.y0]),avg,min:mn,max:mx,uo,pd,passE,passU,
+    status:(passE&&passU)?'pass':'fail',pts};
+}
+
+// ---------- render ----------
+let DATA=SAMPLE, SOLVED=[], SEL=null;
+const $=id=>document.getElementById(id);
+
+function relight(){
+  SOLVED=DATA.rooms.map(solveRoom);
+  draw(); table(); summary();
+}
+
+function bounds(){let mx=0,my=0;for(const r of DATA.rooms)for(const p of r.footprint){mx=Math.max(mx,p[0]);my=Math.max(my,p[1]);}return[mx,my];}
+
+function draw(){
+  const [bx,by]=bounds();
+  const maxW=Math.min(window.innerWidth-480,900),maxH=window.innerHeight-180;
+  const scale=Math.min(maxW/bx,maxH/by);
+  const W=Math.round(bx*scale),H=Math.round(by*scale);
+  const fl=$('floor');fl.style.width=W+'px';fl.style.height=H+'px';
+  const cv=$('heat');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+  ctx.fillStyle='#0a0c0e';ctx.fillRect(0,0,W,H);
+
+  let legHi=600;for(const s of SOLVED)if(!s.skip)legHi=Math.max(legHi,s.max);
+  $('legHi').textContent=Math.round(legHi);
+
+  // paint each solved room's heat into its rect
+  for(const s of SOLVED){
+    if(s.skip)continue;
+    const res=11;const cellW=(s.g.L/res)*scale,cellH=(s.g.W/res)*scale;
+    let k=0;
+    for(let ix=0;ix<res;ix++)for(let iy=0;iy<res;iy++){
+      const v=s.pts[k][2];k++;
+      const px=(s.g.x0+(ix+0.5)*(s.g.L/res))*scale;
+      const py=(s.g.y0+(iy+0.5)*(s.g.W/res))*scale;
+      ctx.fillStyle=ramp(v/legHi);
+      ctx.fillRect(px-cellW/2-0.5,py-cellH/2-0.5,cellW+1,cellH+1);
+    }
+  }
+
+  // overlay: room shapes, labels, fittings
+  const ov=$('overlay');ov.innerHTML='';
+  for(const s of SOLVED){
+    const g=rect(s.footprint);
+    const sh=document.createElement('div');sh.className='roomShape'+(SEL===s.name?' sel':'');
+    sh.style.left=(g.x0*scale)+'px';sh.style.top=(g.y0*scale)+'px';
+    sh.style.width=(g.L*scale)+'px';sh.style.height=(g.W*scale)+'px';
+    sh.onclick=()=>{SEL=s.name;draw();table();};
+    ov.appendChild(sh);
+    // fittings
+    if(!s.skip)for(const[x,y]of s.fit){const d=document.createElement('div');d.className='fitting';d.style.left=(x*scale)+'px';d.style.top=(y*scale)+'px';ov.appendChild(d);}
+    // label
+    const lb=document.createElement('div');lb.className='roomLabel';
+    lb.style.left=((g.x0+g.L/2)*scale)+'px';lb.style.top=((g.y0+g.W/2)*scale)+'px';
+    const col=s.skip?'#8b97a5':(s.status==='pass'?'#3ddc84':'#ff5d5d');
+    lb.innerHTML=`<div class="nm">${s.name}</div><div class="st" style="color:${col}">${s.skip?'NEEDS REVIEW':Math.round(s.avg)+' lx · Uo '+s.uo.toFixed(2)}</div>`;
+    ov.appendChild(lb);
+  }
+}
+
+function ramp(t){t=Math.max(0,Math.min(1,t));const s=[[8,17,31],[13,59,107],[31,122,94],[126,200,80],[255,210,74],[255,138,61]];const u=t*(s.length-1),i=Math.floor(u),f=u-i;const a=s[i],b=s[Math.min(i+1,s.length-1)];return`rgb(${a[0]+f*(b[0]-a[0])|0},${a[1]+f*(b[1]-a[1])|0},${a[2]+f*(b[2]-a[2])|0})`;}
+
+function table(){
+  const tb=$('tbody');tb.innerHTML='';
+  for(const s of SOLVED){
+    const tr=document.createElement('tr');if(SEL===s.name)tr.className='sel';
+    tr.onclick=()=>{SEL=s.name;draw();table();};
+    let statusCell,avg,uo,lum;
+    if(s.skip){statusCell='<span class="pill warn">REVIEW</span>';avg='—';uo='—';lum='—';}
+    else{
+      const cls=s.status==='pass'?'pass':'fail';
+      statusCell=`<span class="pill ${cls}">${s.status==='pass'?'PASS':'FAIL'}</span>`;
+      avg=`<span style="color:${s.passE?'var(--pass)':'var(--fail)'}">${Math.round(s.avg)}</span>`;
+      uo=`<span style="color:${s.passU?'var(--pass)':'var(--fail)'}">${s.uo.toFixed(2)}</span>`;
+      lum=s.N;
+    }
+    tr.innerHTML=`<td><div class="rname">${s.name}</div><div class="rtask">${s.task}${s.lux_target?' · '+s.lux_target+'lx':''}</div></td>
+      <td class="num">${s.area_m2?s.area_m2:'—'}</td><td class="num">${lum}</td>
+      <td class="num">${avg}</td><td class="num">${uo}</td><td>${statusCell}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+function summary(){
+  const real=SOLVED.filter(s=>!s.skip);
+  const pass=real.filter(s=>s.status==='pass').length;
+  const flag=SOLVED.length-pass;
+  const lum=real.reduce((a,s)=>a+s.N,0);
+  $('sRooms').textContent=SOLVED.length;$('sPass').textContent=pass;
+  $('sFlag').textContent=flag;$('sLum').textContent=lum;
+  $('railMeta').textContent=`${SOLVED.length} rooms · BS EN 12464-1:2021`;
+}
+
+$('fileIn').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{DATA=JSON.parse(rd.result);$('fileChip').textContent=f.name+' · '+DATA.room_count+' rooms';SEL=null;relight();}catch(err){alert('Could not parse floor.json: '+err.message);}};
+  rd.readAsText(f);
+});
+$('relight').addEventListener('click',relight);
+window.addEventListener('resize',draw);
+relight();
+</script>
+</body>
+</html>

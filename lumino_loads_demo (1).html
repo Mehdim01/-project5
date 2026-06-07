@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMINO — Electrical Load Schedule</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0c0f12;--panel:#14181d;--panel-2:#1a1f26;--line:#262d36;--line-2:#323b46;
+    --ink:#e8edf2;--ink-dim:#8b97a5;--ink-faint:#5a6573;
+    --accent:#ffd24a;--accent-2:#46e0c8;--pass:#3ddc84;--fail:#ff5d5d;--warn:#ffb02e;
+    --lighting:#ffd24a;--power:#46e0c8;--it:#a78bfa;--mech:#fb923c;--therm:#f87171;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+  .app{display:grid;grid-template-columns:1fr 440px;height:100vh}
+  .stage{position:relative;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{padding:16px 26px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,var(--panel),rgba(20,24,29,0));z-index:5}
+  .brand{display:flex;align-items:center;gap:11px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand h1{font-size:19px;font-weight:800;letter-spacing:-.5px}
+  .brand .tag{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:1.5px;margin-top:2px}
+  .controls-top{display:flex;gap:10px;align-items:center}
+  .btn{padding:9px 15px;border-radius:8px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-dim);font-family:'Archivo';font-weight:600;font-size:12.5px;cursor:pointer;transition:all .15s}
+  .btn:hover{border-color:var(--accent);color:var(--ink)}
+  .btn.primary{background:var(--accent);color:#0c0f12;border-color:var(--accent)}
+  .filechip{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--accent-2)}
+
+  .canvas-wrap{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:40px;background:radial-gradient(circle at 50% 40%,rgba(70,224,200,.04),transparent 60%),var(--bg)}
+  .canvas-wrap::before{content:'';position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:44px 44px;opacity:.22;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%);mask-image:radial-gradient(circle at 50% 50%,#000 35%,transparent 78%)}
+  #floor{position:relative;box-shadow:0 30px 90px rgba(0,0,0,.6);border-radius:4px}
+  .room{position:absolute;border:1px solid var(--line-2);background:rgba(26,31,38,.55);cursor:pointer;transition:all .15s;overflow:hidden}
+  .room:hover{border-color:var(--accent);background:rgba(26,31,38,.8)}
+  .room.sel{border-color:var(--accent);border-width:2px;background:rgba(255,210,74,.08)}
+  .room .rl{position:absolute;top:6px;left:8px;right:8px;font-family:'Spline Sans Mono',monospace}
+  .room .rl .nm{font-size:10.5px;font-weight:600;color:#fff}
+  .room .rl .lo{font-size:9px;color:var(--ink-dim);margin-top:2px}
+  /* load bar at bottom of each room */
+  .room .loadbar{position:absolute;bottom:0;left:0;right:0;height:5px;display:flex}
+  .seg-l{background:var(--lighting)}.seg-p{background:var(--power)}.seg-i{background:var(--it)}.seg-m{background:var(--mech)}
+  .dev{position:absolute;width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%)}
+  .dev.l{background:var(--lighting);box-shadow:0 0 5px var(--lighting)}
+  .dev.p{background:var(--power)}
+
+  .legend{position:absolute;left:30px;bottom:24px;background:rgba(12,15,18,.85);border:1px solid var(--line-2);border-radius:8px;padding:11px 13px;backdrop-filter:blur(8px);display:flex;gap:14px}
+  .legend .li{display:flex;align-items:center;gap:6px;font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-dim)}
+  .legend .sw{width:10px;height:10px;border-radius:2px}
+
+  /* rail */
+  .rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .rhead{padding:18px 22px;border-bottom:1px solid var(--line)}
+  .rhead .t{font-size:13px;font-weight:700}
+  .rhead .s{font-family:'Spline Sans Mono',monospace;font-size:10px;color:var(--ink-faint);margin-top:3px}
+
+  .bigmetric{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;gap:20px}
+  .bigmetric .m{flex:1}
+  .bigmetric .k{font-family:'Spline Sans Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-faint)}
+  .bigmetric .v{font-size:25px;font-weight:800;margin-top:5px;letter-spacing:-1px}
+  .bigmetric .v small{font-size:13px;color:var(--ink-dim);font-weight:500;margin-left:3px}
+
+  .schedwrap{flex:1;overflow-y:auto}
+  .sectlabel{font-family:'Spline Sans Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:1.6px;color:var(--ink-faint);padding:16px 22px 8px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{position:sticky;top:0;background:var(--panel-2);color:var(--ink-faint);font-family:'Spline Sans Mono',monospace;font-size:8.5px;text-transform:uppercase;letter-spacing:.8px;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);font-weight:500}
+  thead th.num{text-align:right}
+  tbody td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tbody td.num{font-family:'Spline Sans Mono',monospace;text-align:right}
+  .cat{display:flex;align-items:center;gap:8px;font-weight:600}
+  .cat .dotc{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+  .divcell{font-family:'Spline Sans Mono',monospace}
+  .divval{color:var(--accent)}
+  .divbasis{display:block;font-size:9.5px;color:var(--ink-faint);margin-top:2px;font-family:'Archivo';max-width:150px;line-height:1.3}
+  .totalrow td{border-top:2px solid var(--line-2);font-weight:700;background:var(--panel-2)}
+
+  .params{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:16px;flex-wrap:wrap}
+  .param{flex:1;min-width:90px}
+  .param label{display:block;font-size:11px;color:var(--ink-dim);margin-bottom:5px}
+  .param input,.param select{width:100%;padding:6px 8px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;color:var(--ink);font-family:'Spline Sans Mono',monospace;font-size:11.5px}
+
+  .note{padding:13px 22px;font-size:10.5px;line-height:1.55;color:var(--ink-faint);border-top:1px solid var(--line);background:var(--panel-2)}
+  .note b{color:var(--ink-dim)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span><div><h1>LUMINO</h1><div class="tag">Electrical · Load Schedule · BS 7671</div></div></div>
+      <div class="controls-top">
+        <span class="filechip" id="fileChip">sample floor · Level 2</span>
+        <label class="btn">Load floor.json<input type="file" id="fileIn" accept=".json" hidden></label>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <div id="floor"></div>
+      <div class="legend">
+        <div class="li"><span class="sw" style="background:var(--lighting)"></span>Lighting</div>
+        <div class="li"><span class="sw" style="background:var(--power)"></span>Small power</div>
+        <div class="li"><span class="sw" style="background:var(--it)"></span>IT</div>
+        <div class="li"><span class="sw" style="background:var(--mech)"></span>Mechanical</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <div class="rhead"><div class="t">Load schedule — maximum demand</div><div class="s">BS 7671 Reg 311.1 · after diversity</div></div>
+    <div class="bigmetric">
+      <div class="m"><div class="k">Connected</div><div class="v" id="mConn">0<small>kW</small></div></div>
+      <div class="m"><div class="k">Max demand</div><div class="v" id="mDem" style="color:var(--accent)">0<small>kW</small></div></div>
+      <div class="m"><div class="k">Supply current</div><div class="v" id="mAmp" style="color:var(--accent-2)">0<small>A</small></div></div>
+    </div>
+
+    <div class="schedwrap">
+      <div class="sectlabel">By category — diversity is a justified judgement, not a fixed value</div>
+      <table>
+        <thead><tr><th>Category</th><th class="num">Conn.</th><th>Diversity</th><th class="num">Demand</th></tr></thead>
+        <tbody id="catBody"></tbody>
+        <tfoot><tr class="totalrow"><td>TOTAL</td><td class="num" id="tConn">0</td><td class="divcell" id="tDiv">—</td><td class="num" id="tDem">0</td></tr></tfoot>
+      </table>
+
+      <div class="sectlabel">Per-room breakdown</div>
+      <table>
+        <thead><tr><th>Room</th><th class="num">Area</th><th class="num">Light</th><th class="num">Power</th><th class="num">Total</th></tr></thead>
+        <tbody id="roomBody"></tbody>
+      </table>
+    </div>
+
+    <div class="params">
+      <div class="param"><label>Small power W/m²</label><input type="number" id="pDensity" value="25" min="5" max="80" step="1"></div>
+      <div class="param"><label>Supply</label><select id="pPhase"><option value="3">3-ph 400V</option><option value="1">1-ph 230V</option></select></div>
+      <div class="param"><label>Power factor</label><input type="number" id="pPf" value="0.95" min="0.7" max="1" step="0.01"></div>
+    </div>
+    <div class="note"><b>Honest note.</b> Lighting load is computed per room by the lumen-method engine; small power by area density (commercial convention before desk counts exist). Diversity factors are reasonable commercial starting points shown with their basis — a chartered engineer sets these per project. Thermostatic/IT loads take no diversity by default (they can run continuously). Source of truth is the hand-verified Python engine; this mirrors it.</div>
+  </div>
+</div>
+
+<script>
+// ---------- sample floor (same schema as the IFC extractor) ----------
+const SAMPLE={room_count:9,rooms:[
+  {name:"Open Plan Office",task:"General office",lux_target:500,area_m2:120,height_m:2.8,footprint:[[0,0],[12,0],[12,10],[0,10]],it_w:0},
+  {name:"Meeting 1",task:"Meeting room",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,0],[18,0],[18,4],[12,4]]},
+  {name:"Meeting 2",task:"Meeting room",lux_target:500,area_m2:24,height_m:2.8,footprint:[[12,4],[18,4],[18,8],[12,8]]},
+  {name:"Corridor",task:"Circulation",lux_target:200,area_m2:24,height_m:2.8,footprint:[[12,8],[24,8],[24,10],[12,10]]},
+  {name:"Reception",task:"Reception",lux_target:300,area_m2:30,height_m:3.2,footprint:[[18,0],[24,0],[24,5],[18,5]]},
+  {name:"Comms Room",task:"Plant / technical",lux_target:200,area_m2:12,height_m:2.8,footprint:[[18,5],[24,5],[24,8],[18,8]],it_w:8000},
+  {name:"Tech Hub",task:"Technical drawing",lux_target:750,area_m2:40,height_m:2.8,footprint:[[0,10],[8,10],[8,16],[0,16]]},
+  {name:"Kitchen",task:"Kitchen",lux_target:300,area_m2:28,height_m:2.8,footprint:[[8,10],[16,10],[16,16],[8,16]],mech_w:6000},
+  {name:"Plant",task:"Plant / technical",lux_target:200,area_m2:18,height_m:2.8,footprint:[[16,10],[24,10],[24,16],[16,16]],mech_w:9000},
+]};
+
+// ---------- physics: lighting engine (ported, verified) ----------
+const PANEL={flux:4000,pw:30,uf:{0.6:0.45,1:0.57,1.5:0.66,2:0.72,3:0.79,5:0.85}};
+const MF=0.8,WP=0.8;
+function rectOf(fp){const xs=fp.map(p=>p[0]),ys=fp.map(p=>p[1]);return{x0:Math.min(...xs),y0:Math.min(...ys),L:Math.max(...xs)-Math.min(...xs),W:Math.max(...ys)-Math.min(...ys)};}
+const UFR=[0.6,1,1.5,2,3,5],UFV=[0.45,0.57,0.66,0.72,0.79,0.85];
+function uf(ri){if(ri<=UFR[0])return UFV[0];if(ri>=UFR[5])return UFV[5];for(let i=0;i<5;i++)if(ri>=UFR[i]&&ri<=UFR[i+1]){const f=(ri-UFR[i])/(UFR[i+1]-UFR[i]);return UFV[i]+f*(UFV[i+1]-UFV[i]);}return .7;}
+function lightingW(r){const g=rectOf(r.footprint);const H=r.height_m||2.8;const Hm=H-WP;const E=r.lux_target||300;const ri=(g.L*g.W)/(Hm*(g.L+g.W));const N=Math.max(1,Math.ceil((E*g.L*g.W)/(PANEL.flux*uf(ri)*MF)-1e-9));return{w:N*PANEL.pw,n:N};}
+
+// ---------- diversity model (ported from loads.py) ----------
+const DIV={
+  Lighting:{v:0.90,basis:"Engineering judgement (commercial)",color:"var(--lighting)",cls:"l"},
+  "Small power":{v:0.50,basis:"Engineering judgement (commercial small power)",color:"var(--power)",cls:"p"},
+  IT:{v:1.00,basis:"Worst-case — IT runs continuously",color:"var(--it)",cls:"i"},
+  Mechanical:{v:0.80,basis:"Engineering judgement",color:"var(--mech)",cls:"m"},
+};
+
+let DATA=SAMPLE, SEL=null;
+const $=id=>document.getElementById(id);
+
+function computeRooms(){
+  const density=+$('pDensity').value;
+  return DATA.rooms.map(r=>{
+    const lt=lightingW(r);
+    const sp=(r.area_m2||0)*density;
+    return {...r, light_w:lt.w, light_n:lt.n, power_w:sp, it_w:r.it_w||0, mech_w:r.mech_w||0};
+  });
+}
+
+function buildSchedule(rooms){
+  const conn={Lighting:0,"Small power":0,IT:0,Mechanical:0};
+  rooms.forEach(r=>{conn.Lighting+=r.light_w;conn["Small power"]+=r.power_w;conn.IT+=r.it_w;conn.Mechanical+=r.mech_w;});
+  const cats=[];let tc=0,td=0;
+  for(const k of Object.keys(conn)){
+    if(conn[k]<=0)continue;
+    const d=DIV[k];const dem=conn[k]*d.v;tc+=conn[k];td+=dem;
+    cats.push({cat:k,conn:conn[k],div:d.v,basis:d.basis,dem,color:d.color,cls:d.cls});
+  }
+  const phase=$('pPhase').value, pf=+$('pPf').value;
+  const V=phase==='3'?400:230;
+  const amps=phase==='3'? td/(Math.sqrt(3)*V*pf) : td/(V*pf);
+  return {cats,tc,td,amps,overall:tc?td/tc:1};
+}
+
+function draw(rooms){
+  let bx=0,by=0;DATA.rooms.forEach(r=>r.footprint.forEach(p=>{bx=Math.max(bx,p[0]);by=Math.max(by,p[1]);}));
+  const maxW=Math.min(window.innerWidth-520,820),maxH=window.innerHeight-160;
+  const scale=Math.min(maxW/bx,maxH/by);
+  const fl=$('floor');fl.style.width=(bx*scale)+'px';fl.style.height=(by*scale)+'px';fl.innerHTML='';
+  rooms.forEach(r=>{
+    const g=rectOf(r.footprint);
+    const total=r.light_w+r.power_w+r.it_w+r.mech_w;
+    const d=document.createElement('div');d.className='room'+(SEL===r.name?' sel':'');
+    d.style.left=(g.x0*scale)+'px';d.style.top=(g.y0*scale)+'px';d.style.width=(g.L*scale)+'px';d.style.height=(g.W*scale)+'px';
+    d.onclick=()=>{SEL=r.name;render();};
+    // load bar proportions
+    const segs=[['seg-l',r.light_w],['seg-p',r.power_w],['seg-i',r.it_w],['seg-m',r.mech_w]];
+    let bar='<div class="loadbar">';segs.forEach(([c,w])=>{if(w>0)bar+=`<div class="${c}" style="flex:${w}"></div>`;});bar+='</div>';
+    d.innerHTML=`<div class="rl"><div class="nm">${r.name}</div><div class="lo">${(total/1000).toFixed(2)} kW · ${r.light_n} fittings</div></div>${bar}`;
+    // scatter small-power device dots
+    const nDots=Math.min(12,Math.round(r.power_w/600));
+    for(let i=0;i<nDots;i++){const dot=document.createElement('div');dot.className='dev p';dot.style.left=(8+Math.random()*84)+'%';dot.style.top=(30+Math.random()*45)+'%';d.appendChild(dot);}
+    fl.appendChild(d);
+  });
+}
+
+function render(){
+  const rooms=computeRooms();
+  draw(rooms);
+  const s=buildSchedule(rooms);
+
+  $('mConn').innerHTML=(s.tc/1000).toFixed(1)+'<small>kW</small>';
+  $('mDem').innerHTML=(s.td/1000).toFixed(1)+'<small>kW</small>';
+  $('mAmp').innerHTML=s.amps.toFixed(0)+'<small>A</small>';
+
+  // category table
+  const cb=$('catBody');cb.innerHTML='';
+  s.cats.forEach(c=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><div class="cat"><span class="dotc" style="background:${c.color}"></span>${c.cat}</div></td>
+      <td class="num">${(c.conn/1000).toFixed(2)}</td>
+      <td class="divcell"><span class="divval">${c.div.toFixed(2)}</span><span class="divbasis">${c.basis}</span></td>
+      <td class="num">${(c.dem/1000).toFixed(2)}</td>`;
+    cb.appendChild(tr);
+  });
+  $('tConn').textContent=(s.tc/1000).toFixed(2);
+  $('tDem').textContent=(s.td/1000).toFixed(2);
+  $('tDiv').innerHTML=`<span class="divval">${s.overall.toFixed(2)}</span><span class="divbasis">overall effective</span>`;
+
+  // per-room table
+  const rb=$('roomBody');rb.innerHTML='';
+  rooms.forEach(r=>{
+    const total=r.light_w+r.power_w+r.it_w+r.mech_w;
+    const tr=document.createElement('tr');if(SEL===r.name)tr.style.background='rgba(255,210,74,.07)';
+    tr.style.cursor='pointer';tr.onclick=()=>{SEL=r.name;render();};
+    tr.innerHTML=`<td>${r.name}</td><td class="num">${r.area_m2||'—'}</td>
+      <td class="num">${(r.light_w/1000).toFixed(2)}</td>
+      <td class="num">${((r.power_w+r.it_w+r.mech_w)/1000).toFixed(2)}</td>
+      <td class="num" style="color:var(--accent)">${(total/1000).toFixed(2)}</td>`;
+    rb.appendChild(tr);
+  });
+}
+
+['pDensity','pPhase','pPf'].forEach(id=>$(id).addEventListener('input',render));
+$('fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{DATA=JSON.parse(rd.result);$('fileChip').textContent=f.name+' · '+DATA.room_count+' rooms';SEL=null;render();}catch(err){alert('Parse error: '+err.message);}};rd.readAsText(f);});
+window.addEventListener('resize',render);
+render();
+</script>
+</body>
+</html>
